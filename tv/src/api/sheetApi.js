@@ -58,21 +58,6 @@ export async function fetchSheetList() {
 }
 
 /**
- * 获取乐谱详情（通过 ID）
- * @param {string} sheetId - 乐谱 ID (格式: sheet-123)
- * @returns {Promise<Object|null>} 乐谱详情
- */
-export async function fetchSheetDetail(sheetId) {
-  try {
-    const list = await fetchSheetList();
-    return list.find((item) => item.id === sheetId) || null;
-  } catch (error) {
-    console.error('[SheetAPI] 获取乐谱详情失败:', error);
-    return null;
-  }
-}
-
-/**
  * 合并远程和本地乐谱列表
  * @param {Array} localSheets - 本地乐谱列表
  * @returns {Promise<Array>} 合并后的乐谱列表

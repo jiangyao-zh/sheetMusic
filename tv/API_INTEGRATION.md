@@ -40,7 +40,6 @@ export const API_ENDPOINTS = {
 
 提供三个核心方法：
 - `fetchSheetList()`: 从远程获取乐谱列表
-- `fetchSheetDetail(sheetId)`: 获取单个乐谱详情
 - `getMergedSheetList(localSheets)`: 合并远程和本地乐谱列表
 
 ## 修改的文件

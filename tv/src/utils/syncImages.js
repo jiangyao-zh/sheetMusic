@@ -229,10 +229,3 @@ export function getLocalSyncedImages() {
     return null;
   }
 }
-
-/**
- * 是否需要首次同步（本地无同步数据）
- */
-export function needsFirstSync() {
-  return !getLocalSyncedImages();
-}

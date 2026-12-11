@@ -22,14 +22,5 @@ export function getApiHost() {
  * API 端点配置
  */
 export const API_ENDPOINTS = {
-  // 乐谱相关接口
-  SHEETS_EXTERNAL: '/api/sheets/external',  // 获取乐谱列表（公开接口）
-  SHEETS_LIST: '/api/sheets',                // 获取乐谱列表（需要鉴权）
-  SHEETS_UPLOAD: '/api/sheets',              // 上传乐谱
-  SHEETS_UPDATE: '/api/sheets/:id',          // 更新乐谱
-  SHEETS_DELETE: '/api/sheets/:id',          // 删除乐谱
-  SHEETS_SORT: '/api/sheets/:id/sort',       // 修改排序
-  
-  // 认证相关接口
-  AUTH_LOGIN: '/api/auth/login'              // 登录
+  SHEETS_EXTERNAL: '/api/sheets/external'
 };

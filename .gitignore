@@ -23,36 +23,12 @@ manager/app-server
 manager/*.log
 manager/nohup.out
 
-# Tuner 目录相关
-tuner/app/node_modules/
-tuner/app/dist/
-tuner/app/unpackage/
-tuner/dist/
-tuner/android/.gradle/
-tuner/android/build/
-tuner/android/app/build/
-tuner/android/uniplugin_pitch/build/
-tuner/android/local.properties
-tuner/android/*.iml
-tuner/android/.idea/
-tuner/android/SDK/
-tuner/android/app/libs/*.aar
-tuner/android/app/libs/*.jar
-tuner/android/**/*.keystore
-tuner/android/**/*.jks
-tv/android/.gradle/
-tv/android/build/
-tv/android/app/build/
-tv/android/uniplugin_pitch_relay/build/
-tv/android/local.properties
-tv/android/*.iml
-tv/android/.idea/
-tv/android/app/libs/*.aar
-tv/android/app/libs/*.jar
-tv/android/**/*.keystore
-tv/android/**/*.jks
 *.apk
 *.aab
+
+# 本地 Python 虚拟环境
+.venv-music21/
+.venv/
 
 # 系统文件
 .DS_Store

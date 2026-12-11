@@ -9,3 +9,4 @@ public/uploads/*
 *.pid
 .DS_Store
 app-server
+gin_template

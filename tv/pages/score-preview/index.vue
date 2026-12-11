@@ -76,21 +76,6 @@
           {{ panelVisible ? '关闭设置' : '打开设置' }}
         </button>
       </view>
-
-      <view class="sidebar-panel pitch-panel">
-        <PitchDisplayHost
-          ref="pitchHost"
-          @meta="onPitchMeta"
-        />
-      </view>
-
-      <view class="sidebar-panel pitch-session">
-        <view class="session-inline">
-          <text class="chip-value">{{ pitchPhoneHost || '获取中…' }}</text>
-          <view class="session-divider"></view>
-          <text class="chip-value chip-code">{{ pitchSession || '--' }}</text>
-        </view>
-      </view>
     </view>
 
     <MetronomePanel
@@ -117,10 +102,8 @@
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { getMergedSheetList } from '@/src/api/sheetApi';
 import { getLocalSyncedImages } from '@/src/utils/syncImages';
-import { pitchSocket } from '@/src/services/pitchSocket';
 import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import MetronomePanel from '@/components/MetronomePanel.vue';
-import PitchDisplayHost from '@/components/PitchDisplayHost.vue';
 
 const KEY_MAP = {
   4: 'back', 13: 'enter', 19: 'up', 20: 'down', 21: 'left', 22: 'right',
@@ -155,7 +138,7 @@ function resolveKey(evt) {
 }
 
 export default {
-  components: { MetronomePanel, PitchDisplayHost },
+  components: { MetronomePanel },
   data() {
     return {
       images: [],
@@ -184,10 +167,7 @@ export default {
       lastNavAt: 0,
       navBlockUntil: 0,
       now: Date.now(),
-      appStartTime: 0,
       timeClockTimer: null,
-      pitchSession: '',
-      pitchPhoneHost: '',
     };
   },
   computed: {
@@ -219,16 +199,6 @@ export default {
       const weekday = days[date.getDay()];
       return `${month}月${day}日 星期${weekday}`;
     },
-    elapsedTime() {
-      const elapsed = Math.floor((this.now - this.appStartTime) / 1000);
-      const hours = Math.floor(elapsed / 3600);
-      const minutes = Math.floor((elapsed % 3600) / 60);
-      const seconds = elapsed % 60;
-      if (hours > 0) {
-        return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-      }
-      return `${minutes}:${String(seconds).padStart(2, '0')}`;
-    },
     currentImage() {
       const item = this.images[this.pageIndex];
       let src = item ? item.src : '';
@@ -256,7 +226,6 @@ export default {
     this.pageIndex = Math.max(0, Math.min(this.images.length - 1, Number((query && query.index) || 0)));
     this.loadCurrentBpm();
     this.initAudio();
-    this.loadAppStartTime();
   },
   onBackPress() {
     const now = Date.now();
@@ -280,7 +249,6 @@ export default {
     if (!this.audioMode) this.initAudio();
     this.startTimeClock();
     this.setScreenAlwaysOn();
-    this.connectPitchSocket();
     disableAndroidTvFocusHighlight();
     setTimeout(() => disableAndroidTvFocusHighlight(), 120);
   },
@@ -288,7 +256,6 @@ export default {
     this.unbindKeys();
     this.stopTimeClock();
     this.releaseScreenAlwaysOn();
-    this.disconnectPitchSocket();
   },
   mounted() {
     this.bindKeys();
@@ -300,18 +267,6 @@ export default {
     this.cleanup();
   },
   methods: {
-    connectPitchSocket() {
-      const host = this.$refs.pitchHost;
-      if (host && typeof host.connect === 'function') host.connect();
-    },
-    disconnectPitchSocket() {
-      const host = this.$refs.pitchHost;
-      if (host && typeof host.disconnect === 'function') host.disconnect();
-    },
-    onPitchMeta({ session, phoneHost }) {
-      if (session) this.pitchSession = session;
-      if (phoneHost) this.pitchPhoneHost = phoneHost;
-    },
     setScreenAlwaysOn() {
       // #ifdef APP-PLUS
       if (typeof plus !== 'undefined' && plus.device) {
@@ -357,10 +312,6 @@ export default {
       // #endif
       this.listenersBound = false;
     },
-    loadAppStartTime() {
-      const stored = uni.getStorageSync('app_start_time');
-      this.appStartTime = stored || Date.now();
-    },
     startTimeClock() {
       this.stopTimeClock();
       this.now = Date.now();
@@ -378,7 +329,6 @@ export default {
       this.unbindKeys();
       this.stopMetronome();
       this.stopTimeClock();
-      this.disconnectPitchSocket();
       // #ifdef APP-PLUS
       if (this.nativeSoundPool) {
         try { this.nativeSoundPool.release(); } catch (e) { /* 忽略 */ }
@@ -470,16 +420,6 @@ export default {
       return true;
     },
     playClick() {
-      // 向手机推送节拍同步，便于短时屏蔽音高分析
-      try {
-        pitchSocket.publishBeat({
-          bpm: this.bpm,
-          beatIndex: this.beatIndex,
-          beatsPerBar: this.beatsPerBar,
-          suppressMs: 130,
-        })
-      } catch (e) { /* ignore */ }
-
       const mode = this.audioMode;
       // #ifdef APP-PLUS
       if (mode === 'soundpool' && this.nativeSoundPool && this.nativeSoundReady) {
@@ -731,15 +671,9 @@ export default {
   box-sizing: border-box;
 }
 
-/*
- * 右侧：5 个固定高度模块 + 统一间距；高分辨率下内容上移、底部可留空
- * 固定块 ≈ 时间72 + 详情56 + 节拍器(内容高) + 音准234 + 连接34
- */
 .right-section {
   --sidebar-pad-y: 10px;
-  --pitch-panel-h: 234px;
-  /* 间距为上一版公式的一半，四段间距仍相等 */
-  --sidebar-gap: max(8px, calc((10px + (100vh - 446px) / 12 + 248px / 12 - 6px) / 2));
+  --sidebar-gap: 10px;
   flex: 0 0 256px;
   width: 256px;
   max-width: 256px;
@@ -772,29 +706,6 @@ export default {
   flex: 0 0 auto;
   min-height: 0;
   overflow: hidden;
-}
-
-/* 音准：在 187px 基础上 +1/4 → 234px */
-.pitch-panel {
-  width: 100%;
-  height: var(--pitch-panel-h);
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 auto;
-  overflow: hidden;
-}
-
-.pitch-display-host {
-  display: block;
-  width: 100%;
-  height: 100%;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.pitch-panel /deep/ .pitch-block {
-  width: 100%;
-  height: 100%;
 }
 
 .score-wrap {
@@ -884,14 +795,6 @@ export default {
   width: 50px;
   height: 50px;
   flex-shrink: 0;
-}
-
-.elapsed-time {
-  font-size: 10px;
-  color: #97a3b6;
-  text-align: center;
-  margin-top: 4px;
-  font-weight: 500;
 }
 
 .info-block {
@@ -1055,56 +958,6 @@ export default {
   border-radius: 6px;
 }
 
-.pitch-session {
-  flex-shrink: 0;
-  padding: 0;
-  border-radius: 8px;
-  background: transparent;
-  border: none;
-}
-
-.session-inline {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  padding: 7px 8px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(28, 36, 48, 0.95) 0%, rgba(18, 24, 34, 0.92) 100%);
-  border: 1px solid rgba(66, 239, 148, 0.12);
-}
-
-.session-divider {
-  width: 1px;
-  height: 12px;
-  margin: 0 8px;
-  flex-shrink: 0;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.chip-value {
-  min-width: 0;
-  flex: 1 1 auto;
-  color: #c5ced9;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-}
-
-.chip-code {
-  flex: 0 0 auto;
-  color: #42ef94;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  text-align: right;
-}
-
 @media screen and (max-height: 720px) {
   .right-section {
     --sidebar-pad-y: 8px;
@@ -1113,14 +966,6 @@ export default {
 
   .info-block {
     padding: 5px 7px;
-  }
-
-  .session-inline {
-    padding: 6px 7px;
-  }
-
-  .chip-code {
-    font-size: 12px;
   }
 }
 </style>
