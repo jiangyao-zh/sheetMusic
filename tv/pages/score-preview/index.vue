@@ -21,9 +21,10 @@
     </view>
 
     <view class="right-section">
-      <view class="sidebar-clock-mini">
-        <text class="mini-time">{{ currentTimeShort }}</text>
-        <text class="mini-date">{{ chineseDateText }}</text>
+      <view class="sidebar-fest-mini">
+        <text class="mini-lunar">农历 {{ lunarText }}</text>
+        <text v-if="holidayText" class="mini-holiday" :class="{ intl: holidaySource === 'international' }">{{ holidayText }}</text>
+        <text v-else class="mini-holiday muted">今日无节</text>
       </view>
 
       <view class="sidebar-panel time-info-block">
@@ -33,9 +34,9 @@
       </view>
 
       <view class="sidebar-panel info-block">
-        <text class="section-label">SHEET TITLE</text>
-        <text class="sheet-title">{{ displayTitle }}</text>
-        <text class="page-info">{{ displaySubtitle }}</text>
+        <text class="section-label">PAGE</text>
+        <text class="sheet-title">{{ displaySubtitle }}</text>
+        <text class="page-info">{{ pageMetaLine }}</text>
       </view>
 
       <view class="sidebar-panel metro-block">
@@ -106,6 +107,7 @@ import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
+import { getCalendarExtra } from '@/src/utils/calendarCn';
 import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import MetronomePanel from '@/components/MetronomePanel.vue';
 
@@ -193,6 +195,21 @@ export default {
     },
     displaySubtitle() {
       return `第 ${this.pageIndex + 1} / ${this.totalPages || 1} 页`;
+    },
+    pageMetaLine() {
+      return `${this.bpm} BPM · ${this.beatsPerBar}/${this.beatDenominator}`;
+    },
+    calendarExtra() {
+      return getCalendarExtra(this.now);
+    },
+    lunarText() {
+      return this.calendarExtra.lunarText || '';
+    },
+    holidayText() {
+      return this.calendarExtra.holidayText || '';
+    },
+    holidaySource() {
+      return this.calendarExtra.holidaySource || '';
     },
     currentBeatLabel() {
       return this.currentBeat > 0 ? this.currentBeat : 1;
@@ -870,21 +887,32 @@ export default {
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
 }
-.sidebar-clock-mini {
+.sidebar-fest-mini {
   display: flex;
-  justify-content: flex-end;
-  align-items: baseline;
-  gap: 10px;
-  margin-bottom: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: 10px;
+  text-align: right;
 }
-.mini-time {
-  font-size: 14px;
+.mini-lunar {
+  font-size: 15px;
   color: var(--sn-ink);
   font-weight: 600;
+  letter-spacing: 0.4px;
 }
-.mini-date {
-  font-size: 13px;
+.mini-holiday {
+  font-size: 14px;
+  color: var(--sn-gold);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.mini-holiday.intl {
+  color: rgba(47, 111, 106, 0.95);
+}
+.mini-holiday.muted {
   color: var(--sn-muted);
+  font-weight: 500;
 }
 .sidebar-panel {
   flex: 0 0 auto;
