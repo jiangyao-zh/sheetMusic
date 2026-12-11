@@ -48,7 +48,7 @@
 
         <view class="metro-sig-row">
           <text class="sig-value">{{ beatsPerBar }}/{{ beatDenominator }}</text>
-          <text class="sig-label">TIME SIGNATURE · 第 {{ currentBeatLabel }} 拍</text>
+          <text class="sig-label">TIME SIGNATURE</text>
         </view>
 
         <view class="beat-display">
@@ -60,20 +60,26 @@
               :class="{ active: enabled && currentBeat === n }"
             />
           </view>
+          <text class="beat-caption">第 {{ currentBeatLabel }} 拍</text>
         </view>
 
-        <button
-          class="start-btn"
-          :class="{ running: enabled }"
-          size="mini"
-          @click="toggleMetronome"
-        >
-          {{ enabled ? '停止' : '开始' }}
-        </button>
-
-        <button v-if="isBrowser" class="open-panel-btn" size="mini" @click="togglePanelByMouse">
-          {{ panelVisible ? '关闭设置' : '打开设置' }}
-        </button>
+        <view class="metro-actions">
+          <button
+            class="start-btn"
+            :class="{ running: enabled }"
+            size="mini"
+            @click="toggleMetronome"
+          >
+            {{ enabled ? '停止' : '开始' }}
+          </button>
+          <button
+            class="open-panel-btn"
+            size="mini"
+            @click="togglePanelByMouse"
+          >
+            {{ panelVisible ? '关闭' : '设置' }}
+          </button>
+        </view>
       </view>
     </view>
 
@@ -1001,30 +1007,30 @@ export default {
 .metro-bpm-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 14px 0 10px;
+  gap: 14px;
+  margin: 16px 0 14px;
 }
 .metro-icon {
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
-  border: 1.5px solid rgba(242, 244, 242, 0.35);
+  border: 1.5px solid rgba(242, 244, 242, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 20px;
   color: #fff;
   flex-shrink: 0;
 }
 .bpm-value {
-  font-size: 56px;
+  font-size: 52px;
   font-weight: 700;
   color: #fff;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .bpm-unit {
-  font-size: 18px;
+  font-size: 16px;
   color: var(--sn-muted);
   letter-spacing: 1.5px;
   font-weight: 700;
@@ -1032,37 +1038,38 @@ export default {
   margin-bottom: 8px;
 }
 .metro-sig-row {
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 .sig-value {
   display: block;
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 700;
   color: #fff;
+  line-height: 1.1;
 }
 .sig-label {
   display: block;
   margin-top: 6px;
-  font-size: 13px;
-  letter-spacing: 1.2px;
+  font-size: 12px;
+  letter-spacing: 2px;
   color: var(--sn-muted);
-  font-weight: 600;
+  font-weight: 700;
 }
 .beat-display {
-  margin-bottom: 22px;
+  margin-bottom: 20px;
   flex-shrink: 0;
 }
 .beat-dots {
   display: flex;
   justify-content: flex-start;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
 }
 .beat-dot {
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  border: 2px solid rgba(232, 235, 232, 0.5);
+  border: 2px solid rgba(232, 235, 232, 0.55);
   background: transparent;
   box-sizing: border-box;
   transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
@@ -1070,51 +1077,70 @@ export default {
 .beat-dot.active {
   background: var(--sn-gold);
   border-color: var(--sn-gold);
-  transform: scale(1.18);
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.28);
+}
+.beat-caption {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--sn-muted);
+  letter-spacing: 0.4px;
+}
+.metro-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
 }
 .start-btn {
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   background: var(--sn-teal) !important;
   color: #fff !important;
   border: none;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 1.5px;
-  line-height: 1.4;
-  padding: 18px 16px;
+  line-height: 1.3;
+  padding: 16px 12px;
   height: auto;
-  border-radius: 12px;
-  margin-top: auto;
+  border-radius: 10px;
 }
 .start-btn.running {
   background: rgba(201, 162, 39, 0.9) !important;
   color: #12151a !important;
 }
 .open-panel-btn {
-  margin-top: 12px;
-  width: 100%;
+  flex: 0 0 96px;
+  margin: 0;
   background: transparent !important;
   color: var(--sn-ink) !important;
-  border: 1px solid rgba(47, 111, 106, 0.55) !important;
+  border: 1.5px solid rgba(47, 111, 106, 0.65) !important;
   font-size: 15px;
-  line-height: 1.4;
-  padding: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 16px 10px;
   height: auto;
   border-radius: 10px;
 }
 @media screen and (max-width: 1100px) {
   .page { --sidebar-w: min(320px, 32vw); }
   .current-time { font-size: 40px; }
-  .bpm-value { font-size: 46px; }
+  .bpm-value { font-size: 44px; }
+  .beat-dot { width: 22px; height: 22px; }
   .left-section { padding: 14px 12px 14px 16px; }
   .right-section { padding: 22px 20px; }
+  .open-panel-btn { flex-basis: 84px; }
 }
 @media screen and (max-height: 720px) {
   .current-time { font-size: 36px; }
-  .bpm-value { font-size: 42px; }
+  .bpm-value { font-size: 40px; }
   .sidebar-panel { padding: 14px 0; }
-  .start-btn { padding: 14px 16px; font-size: 17px; }
+  .start-btn,
+  .open-panel-btn { padding: 12px 10px; font-size: 15px; }
+  .beat-dot { width: 22px; height: 22px; gap: 12px; }
   .left-section { padding: 12px; }
 }
 </style>
