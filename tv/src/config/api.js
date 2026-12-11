@@ -7,7 +7,6 @@
 
 import { ENV_CONFIG } from './env';
 
-// API 地址（从 .env 读取）
 export const API_HOST = ENV_CONFIG.TV_API_HOST;
 
 /**
@@ -15,12 +14,17 @@ export const API_HOST = ENV_CONFIG.TV_API_HOST;
  * @returns {string} API 基础地址
  */
 export function getApiHost() {
-  return API_HOST.replace(/\/+$/, '');
+  return String(API_HOST || '').replace(/\/+$/, '');
 }
 
 /**
- * API 端点配置
+ * TV 设备密钥，用于写回节拍等设备侧接口。
+ * @returns {string}
  */
+export function getTvDeviceSecret() {
+  return String(ENV_CONFIG.TV_DEVICE_SECRET || '').trim();
+}
+
 export const API_ENDPOINTS = {
   SHEETS_EXTERNAL: '/api/sheets/external'
 };

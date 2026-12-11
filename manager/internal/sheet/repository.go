@@ -15,6 +15,7 @@ type Repository interface {
 	GetSheetByID(id int) (*Sheet, error)
 	UpdateSheetSort(id int, sortOrder int) error
 	UpdateSheet(id int, title string, bpm int, beatNumerator int, beatDenominator int) error
+	UpdateSheetMetronome(id int, bpm int, beatNumerator int, beatDenominator int) error
 	DeleteSheet(id int) error
 	CheckTitleExists(title string) (bool, error)
 }
@@ -77,6 +78,14 @@ func (r *repositoryImpl) UpdateSheetSort(id int, sortOrder int) error {
 func (r *repositoryImpl) UpdateSheet(id int, title string, bpm int, beatNumerator int, beatDenominator int) error {
 	return r.db.Model(&Sheet{}).Where("id = ?", id).Updates(map[string]interface{}{
 		"title":            title,
+		"bpm":              bpm,
+		"beat_numerator":   beatNumerator,
+		"beat_denominator": beatDenominator,
+	}).Error
+}
+
+func (r *repositoryImpl) UpdateSheetMetronome(id int, bpm int, beatNumerator int, beatDenominator int) error {
+	return r.db.Model(&Sheet{}).Where("id = ?", id).Updates(map[string]interface{}{
 		"bpm":              bpm,
 		"beat_numerator":   beatNumerator,
 		"beat_denominator": beatDenominator,

@@ -100,8 +100,9 @@
 
 <script>
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
-import { getMergedSheetList } from '@/src/api/sheetApi';
-import { getLocalSyncedImages } from '@/src/utils/syncImages';
+import { getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
+import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
+import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
 import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import MetronomePanel from '@/components/MetronomePanel.vue';
 
@@ -168,6 +169,8 @@ export default {
       navBlockUntil: 0,
       now: Date.now(),
       timeClockTimer: null,
+      metronomePersistTimer: null,
+      metronomePersistSeq: 0,
     };
   },
   computed: {
@@ -222,6 +225,12 @@ export default {
         const localSheets = getFlatImagesFromStatic();
         this.images = await getMergedSheetList(localSheets);
       }
+    }
+    this.images = await refreshMetronomeSettings(this.images);
+    try {
+      uni.setStorageSync('sheet_flat_list', JSON.stringify(this.images));
+    } catch (e) {
+      // ignore
     }
     this.pageIndex = Math.max(0, Math.min(this.images.length - 1, Number((query && query.index) || 0)));
     this.loadCurrentBpm();
@@ -329,6 +338,7 @@ export default {
       this.unbindKeys();
       this.stopMetronome();
       this.stopTimeClock();
+      this.flushMetronomePersist();
       // #ifdef APP-PLUS
       if (this.nativeSoundPool) {
         try { this.nativeSoundPool.release(); } catch (e) { /* 忽略 */ }
@@ -512,28 +522,107 @@ export default {
       if (this.enabled) this.stopMetronome(); else this.startMetronome();
     },
     adjustBpm(delta) {
-      this.bpm = Math.max(40, Math.min(240, Number(this.bpm) + delta));
+      this.bpm = clampBpm(Number(this.bpm) + delta, this.bpm);
       if (this.enabled) {
         this.stopMetronome();
         this.startMetronome();
       }
+      this.persistCurrentMetronome();
     },
     setBeatsPerBar(next) {
-      this.beatsPerBar = Math.max(1, Math.min(16, Number(next) || 4));
+      this.beatsPerBar = clampBeatPart(next, this.beatsPerBar || 4);
       if (this.currentBeat > this.beatsPerBar) this.currentBeat = 1;
+      this.persistCurrentMetronome();
     },
     setBeatDenominator(next) {
-      const value = Number(next) || 4;
-      this.beatDenominator = Math.max(1, Math.min(16, value));
+      this.beatDenominator = clampBeatPart(next, this.beatDenominator || 4);
+      this.persistCurrentMetronome();
+    },
+    persistCurrentMetronome() {
+      const item = this.images[this.pageIndex];
+      if (!item) return;
+      applyMetronomeFields(item, {
+        bpm: this.bpm,
+        beatsPerBar: this.beatsPerBar,
+        beatDenominator: this.beatDenominator,
+      });
+      item.localMetronomeUpdatedAt = Date.now();
+      this.bpm = item.bpm;
+      this.beatsPerBar = item.beatsPerBar;
+      this.beatDenominator = item.beatDenominator;
+      try {
+        uni.setStorageSync('sheet_flat_list', JSON.stringify(this.images));
+      } catch (e) {
+        // ignore
+      }
+      updateLocalSyncedMetronome(item.id, {
+        bpm: item.bpm,
+        beatsPerBar: item.beatsPerBar,
+        beatDenominator: item.beatDenominator,
+        localMetronomeUpdatedAt: item.localMetronomeUpdatedAt,
+      });
+      this.scheduleMetronomePersist(item);
+    },
+    scheduleMetronomePersist(item) {
+      if (this.metronomePersistTimer) {
+        clearTimeout(this.metronomePersistTimer);
+        this.metronomePersistTimer = null;
+      }
+      const payload = {
+        id: item.id,
+        bpm: item.bpm,
+        beatsPerBar: item.beatsPerBar,
+        beatDenominator: item.beatDenominator,
+      };
+      this.metronomePersistTimer = setTimeout(() => {
+        this.metronomePersistTimer = null;
+        this.writeMetronomeToServer(payload);
+      }, 450);
+    },
+    flushMetronomePersist() {
+      if (this.metronomePersistTimer) {
+        clearTimeout(this.metronomePersistTimer);
+        this.metronomePersistTimer = null;
+      }
+      const item = this.images[this.pageIndex];
+      if (!item) return;
+      this.writeMetronomeToServer({
+        id: item.id,
+        bpm: item.bpm,
+        beatsPerBar: item.beatsPerBar,
+        beatDenominator: item.beatDenominator,
+      });
+    },
+    async writeMetronomeToServer(payload) {
+      if (!payload || !payload.id) return;
+      const seq = ++this.metronomePersistSeq;
+      const ok = await updateSheetMetronome(payload.id, {
+        bpm: payload.bpm,
+        beatsPerBar: payload.beatsPerBar,
+        beatDenominator: payload.beatDenominator,
+      });
+      if (!ok || seq !== this.metronomePersistSeq) return;
+      const item = this.images.find((x) => x.id === payload.id);
+      if (item) {
+        item.localMetronomeUpdatedAt = Date.now();
+        updateLocalSyncedMetronome(item.id, {
+          bpm: item.bpm,
+          beatsPerBar: item.beatsPerBar,
+          beatDenominator: item.beatDenominator,
+          localMetronomeUpdatedAt: item.localMetronomeUpdatedAt,
+        });
+      }
     },
     nextPage() {
       if (!this.totalPages) return;
+      this.flushMetronomePersist();
       this.pageIndex = Math.min(this.totalPages - 1, this.pageIndex + 1);
       this.imageLoadError = false;
       this.loadCurrentBpm();
     },
     prevPage() {
       if (!this.totalPages) return;
+      this.flushMetronomePersist();
       this.pageIndex = Math.max(0, this.pageIndex - 1);
       this.imageLoadError = false;
       this.loadCurrentBpm();
@@ -541,17 +630,21 @@ export default {
     loadCurrentBpm() {
       const item = this.images[this.pageIndex];
       if (!item) return;
-      const nextBpm = Number(item.bpm);
-      const hasBpm = Number.isFinite(nextBpm) && nextBpm >= 40 && nextBpm <= 240;
-      const nextBeatNumerator = Number(item.beatsPerBar ?? item.beatNumerator ?? item.beat_numerator);
-      const hasBeatNumerator = Number.isFinite(nextBeatNumerator) && nextBeatNumerator >= 1 && nextBeatNumerator <= 16;
-      const nextBeatDenominator = Number(item.beatDenominator ?? item.beat_denominator);
-      const hasBeatDenominator = Number.isFinite(nextBeatDenominator) && nextBeatDenominator >= 1 && nextBeatDenominator <= 16;
-      const shouldRestart = this.enabled && hasBpm && this.bpm !== nextBpm;
+      const nextBpm = clampBpm(item.bpm, this.bpm || 80);
+      const nextBeatNumerator = clampBeatPart(
+        item.beatsPerBar ?? item.beatNumerator ?? item.beat_numerator,
+        this.beatsPerBar || 4
+      );
+      const nextBeatDenominator = clampBeatPart(
+        item.beatDenominator ?? item.beat_denominator,
+        this.beatDenominator || 4
+      );
+      const shouldRestart = this.enabled && this.bpm !== nextBpm;
       if (shouldRestart) this.stopMetronome();
-      if (hasBpm) this.bpm = nextBpm;
-      if (hasBeatNumerator) this.setBeatsPerBar(nextBeatNumerator);
-      if (hasBeatDenominator) this.setBeatDenominator(nextBeatDenominator);
+      this.bpm = nextBpm;
+      this.beatsPerBar = nextBeatNumerator;
+      this.beatDenominator = nextBeatDenominator;
+      if (this.currentBeat > this.beatsPerBar) this.currentBeat = 1;
       if (shouldRestart) {
         this.$nextTick(() => {
           this.startMetronome();
@@ -577,6 +670,7 @@ export default {
       this.panelVisible = false;
       this.panelCloseLockUntil = Date.now() + 800;
       this.navBlockUntil = Date.now() + 900;
+      this.flushMetronomePersist();
     },
     updatePanelByKey(key) {
       if (key === 'up') { this.panelIndex = Math.max(0, this.panelIndex - 1); return; }

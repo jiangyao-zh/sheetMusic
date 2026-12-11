@@ -56,12 +56,17 @@ function generateConfig() {
 
   const config = {
     TV_API_HOST: (env.TV_API_HOST || '').replace(/\/+$/, ''),
+    TV_DEVICE_SECRET: String(env.TV_DEVICE_SECRET || '').trim(),
   };
 
   if (!config.TV_API_HOST) {
     console.error('❌ 错误: TV_API_HOST 未配置');
     console.error(`请在 ${envPath} 中设置 TV_API_HOST`);
     process.exit(1);
+  }
+
+  if (!config.TV_DEVICE_SECRET) {
+    console.warn('⚠️  未配置 TV_DEVICE_SECRET：TV 端节拍调整只能保存在本地，无法写回后台');
   }
 
   const output = `/**

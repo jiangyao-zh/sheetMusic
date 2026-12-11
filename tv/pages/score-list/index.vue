@@ -55,9 +55,9 @@
 
 <script>
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
-import { getMergedSheetList } from '@/src/api/sheetApi';
+import { getMergedSheetList, refreshMetronomeSettings } from '@/src/api/sheetApi';
 import { getApiHost } from '@/src/config/api';
-import { syncAllImages, getLocalSyncedImages } from '@/src/utils/syncImages';
+import { syncAllImages, getLocalSyncedImages, replaceLocalSyncedImages } from '@/src/utils/syncImages';
 import { ensureControlSession, isFourDigitSession } from '@/src/utils/controlSession';
 
 const KEY_MAP = {
@@ -185,6 +185,7 @@ export default {
     this.initLayout();
     this.bindKeys();
     this.setScreenAlwaysOn();
+    this.refreshMetronomeFromServer();
   },
   onHide() {
     this.unbindKeys();
@@ -296,9 +297,11 @@ export default {
     async loadData() {
       const syncedImages = getLocalSyncedImages();
       if (syncedImages && syncedImages.length) {
-        this.baseImages = syncedImages;
+        const refreshed = await refreshMetronomeSettings(syncedImages);
+        this.baseImages = refreshed;
+        replaceLocalSyncedImages(refreshed);
         if (!this.orderIds.length) {
-          this.orderIds = syncedImages.map((x) => x.id);
+          this.orderIds = refreshed.map((x) => x.id);
         }
       } else {
         // 无本地数据时，从远程API加载
@@ -307,6 +310,18 @@ export default {
         if (!this.orderIds.length) {
           this.orderIds = this.baseImages.map((x) => x.id);
         }
+      }
+    },
+    async refreshMetronomeFromServer() {
+      if (!this.baseImages.length) return;
+      try {
+        const refreshed = await refreshMetronomeSettings(this.baseImages);
+        this.baseImages = refreshed;
+        if (getLocalSyncedImages()) {
+          replaceLocalSyncedImages(refreshed);
+        }
+      } catch (e) {
+        console.warn('[List] 刷新节拍失败:', e);
       }
     },
     resetFocusState() {

@@ -42,6 +42,7 @@ Manager 后端会自动从根目录的 `.env` 文件读取配置，无需额外�
 | 配置项 | 说明 | 示例 |
 |--------|------|------|
 | `TV_API_HOST` | API 地址 | `http://your-server-ip:8080` |
+| `TV_DEVICE_SECRET` | TV 写回节拍的设备密钥 | 与后台相同的随机字符串 |
 
 ### Manager 后端配置
 
@@ -55,6 +56,7 @@ Manager 后端会自动从根目录的 `.env` 文件读取配置，无需额外�
 | `DATABASE_DSN` | 数据库连接串 | `user:pass@tcp(host:3306)/db?...` |
 | `LOG_LEVEL` | 日志级别 | `info` / `debug` / `error` |
 | `JWT_SECRET` | JWT 密钥 | 随机字符串 |
+| `TV_DEVICE_SECRET` | TV 设备密钥 | 与 TV 端相同的随机字符串 |
 | `UPLOAD_DIR` | 文件上传目录 | `public/uploads` |
 | `MAX_FILE_SIZE` | 最大文件大小（字节） | `10485760` (10MB) |
 

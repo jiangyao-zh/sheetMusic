@@ -9,6 +9,7 @@ func RegisterRoutes(r *gin.Engine, handler *Handler) {
 	{
 		api.POST("/auth/login", handler.Login)
 		api.GET("/sheets/external", handler.ListExternal)
+		api.PUT("/sheets/external/:id/metronome", DeviceAuthMiddleware(), handler.UpdateMetronome)
 
 		protected := api.Group("")
 		protected.Use(AuthMiddleware())

@@ -81,11 +81,13 @@ nohup ./app_manager > app.log 2>&1 &
 - `PUT /api/sheets/{id}`（更新标题与 BPM）
 - `DELETE /api/sheets/{id}`
 - `GET /api/sheets/external`（给 TV 用）
+- `PUT /api/sheets/external/{id}/metronome`（TV 写回节拍，需 `X-TV-Device-Token`）
 
 ### 安全建议
 1) 不要提交真实密钥，统一使用环境变量：
 - `DATABASE_DSN`
 - `JWT_SECRET`
+- `TV_DEVICE_SECRET`
 
 2) 提交前扫描：
 
@@ -183,11 +185,13 @@ Unified response: `{"code": number, "msg": string, "data": any}`
 - `PUT /api/sheets/{id}` (update title and BPM)
 - `DELETE /api/sheets/{id}`
 - `GET /api/sheets/external` (for TV client)
+- `PUT /api/sheets/external/{id}/metronome` (TV metronome write-back, requires `X-TV-Device-Token`)
 
 ### Security
 1) Never commit real secrets. Use environment variables:
 - `DATABASE_DSN`
 - `JWT_SECRET`
+- `TV_DEVICE_SECRET`
 
 2) Pre-commit scan:
 

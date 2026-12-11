@@ -18,8 +18,9 @@ TV 端用于大屏展示乐谱与节拍器，支持遥控器操作和手机扫�
 TV 端建议读取后台公开接口，不走后台登录态。
 
 - 接口：`GET /api/sheets/external`
-- 字段：`id`、`title`、`thumbUrl`、`bpm`、`beatNumerator`、`beatDenominator`、`uploadTime`
-- 建议：按后端排序结果展示，定时刷新或轮询同步
+- 字段：`id`、`title`、`thumbUrl`、`bpm`、`beatNumerator`、`beatDenominator`、`uploadTime`、`updatedAt`
+- 节拍写回：`PUT /api/sheets/external/:id/metronome`（请求头 `X-TV-Device-Token`，与 `.env` 中 `TV_DEVICE_SECRET` 一致）
+- 调整节拍时写回后台并更新本地缓存；打开列表/预览时只刷新节拍元数据，不轮询
 
 ### 目录约定
 将乐谱图片放在：

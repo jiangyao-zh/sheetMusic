@@ -12,9 +12,11 @@
  */
 
 import { getApiHost, API_ENDPOINTS } from '@/src/config/api';
+import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
 
 const SYNC_DIR = '_doc/sheet_images/';
 const SYNC_META_KEY = 'sheet_sync_meta';
+const FLAT_LIST_KEY = 'sheet_flat_list';
 
 /**
  * 去除URL中的 thumb_ 前缀，获取原图地址
@@ -37,14 +39,15 @@ function fetchSheetListFromApi() {
       timeout: 15000,
       success: (res) => {
         if (res.statusCode === 200 && res.data && res.data.code === 200 && Array.isArray(res.data.data)) {
-          const items = res.data.data.map((item) => ({
+          const items = res.data.data.map((item) => applyMetronomeFields({
             id: `sheet-${item.id}`,
             title: item.title || `乐谱 ${item.id}`,
             remoteUrl: removeThumbPrefix(`${baseUrl}${item.thumbUrl}`),
             uploadTime: item.uploadTime,
-            bpm: Number(item.bpm) || 80,
-            beatsPerBar: Number(item.beat_numerator ?? item.beatNumerator) || 4,
-            beatDenominator: Number(item.beat_denominator ?? item.beatDenominator) || 4
+          }, {
+            bpm: item.bpm,
+            beatsPerBar: item.beat_numerator ?? item.beatNumerator,
+            beatDenominator: item.beat_denominator ?? item.beatDenominator,
           }));
           resolve(items);
         } else {
@@ -169,34 +172,32 @@ export async function syncAllImages(onProgress) {
 
     try {
       const localSrc = await downloadOneImage(item.remoteUrl, filename);
-      result.push({
+      result.push(applyMetronomeFields({
         id: item.id,
         title: item.title,
         src: localSrc,
         uploadTime: item.uploadTime,
+        type: 'local'
+      }, {
         bpm: item.bpm,
         beatsPerBar: item.beatsPerBar,
-        beat_numerator: item.beatsPerBar,
         beatDenominator: item.beatDenominator,
-        beat_denominator: item.beatDenominator,
-        type: 'local'
-      });
+      }));
       console.log(`[Sync] (${i + 1}/${items.length}) ${item.title} ✓`);
     } catch (e) {
       console.error(`[Sync] (${i + 1}/${items.length}) ${item.title} ✗`, e);
       // 下载失败回退到远程URL
-      result.push({
+      result.push(applyMetronomeFields({
         id: item.id,
         title: item.title,
         src: item.remoteUrl,
         uploadTime: item.uploadTime,
+        type: 'remote'
+      }, {
         bpm: item.bpm,
         beatsPerBar: item.beatsPerBar,
-        beat_numerator: item.beatsPerBar,
         beatDenominator: item.beatDenominator,
-        beat_denominator: item.beatDenominator,
-        type: 'remote'
-      });
+      }));
     }
   }
 
@@ -228,4 +229,70 @@ export function getLocalSyncedImages() {
   } catch (e) {
     return null;
   }
+}
+
+function writeSyncedImages(images) {
+  try {
+    uni.setStorageSync(SYNC_META_KEY, JSON.stringify({
+      timestamp: Date.now(),
+      count: images.length,
+      images
+    }));
+  } catch (e) {
+    console.error('[Sync] 更新本地节拍元数据失败:', e);
+  }
+}
+
+/**
+ * 更新本地同步缓存与当前会话列表中的节拍设置。
+ * @param {string} sheetId
+ * @param {{ bpm: number, beatsPerBar: number, beatDenominator: number }} settings
+ */
+export function updateLocalSyncedMetronome(sheetId, settings) {
+  const bpm = clampBpm(settings && settings.bpm, 80);
+  const beatsPerBar = clampBeatPart(settings && settings.beatsPerBar, 4);
+  const beatDenominator = clampBeatPart(settings && settings.beatDenominator, 4);
+  const localMetronomeUpdatedAt = Number(settings && settings.localMetronomeUpdatedAt) || Date.now();
+
+  const synced = getLocalSyncedImages();
+  if (synced && synced.length) {
+    let changed = false;
+    const next = synced.map((item) => {
+      if (item.id !== sheetId) return item;
+      changed = true;
+      const updated = applyMetronomeFields({ ...item }, { bpm, beatsPerBar, beatDenominator });
+      updated.localMetronomeUpdatedAt = localMetronomeUpdatedAt;
+      return updated;
+    });
+    if (changed) writeSyncedImages(next);
+  }
+
+  try {
+    const raw = uni.getStorageSync(FLAT_LIST_KEY);
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return;
+    let changed = false;
+    const next = list.map((item) => {
+      if (item.id !== sheetId) return item;
+      changed = true;
+      const updated = applyMetronomeFields({ ...item }, { bpm, beatsPerBar, beatDenominator });
+      updated.localMetronomeUpdatedAt = localMetronomeUpdatedAt;
+      return updated;
+    });
+    if (changed) {
+      uni.setStorageSync(FLAT_LIST_KEY, JSON.stringify(next));
+    }
+  } catch (e) {
+    console.error('[Sync] 更新会话列表节拍失败:', e);
+  }
+}
+
+/**
+ * 用新的节拍字段整体覆盖本地同步缓存（不改图片路径）。
+ * @param {Array} images
+ */
+export function replaceLocalSyncedImages(images) {
+  if (!Array.isArray(images)) return;
+  writeSyncedImages(images);
 }
