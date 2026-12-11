@@ -167,31 +167,29 @@ export default {
       );
       return sorted.concat(remain);
     },
-    // 面向日常 8–12 份：一页网格看全，不滚动
+    // 固定两行：8→4×2，10→5×2，12→6×2，单卡更大
     cols() {
       const n = this.displayImages.length;
       if (n <= 0) return 4;
-      if (n <= 3) return n;
-      if (n <= 6) return 3;
-      if (n <= 8) return 4;
-      return 4; // 9–12 → 4×3
+      if (n <= 2) return n;
+      return Math.ceil(n / 2);
     },
     rows() {
       const n = this.displayImages.length;
       if (!n) return 1;
-      return Math.ceil(n / this.cols);
+      return n <= this.cols ? 1 : 2;
     },
     gapX() {
-      return this.displayImages.length >= 9 ? 16 : 20;
+      return this.cols >= 6 ? 14 : 18;
     },
     gapY() {
-      return this.displayImages.length >= 9 ? 12 : 16;
+      return 18;
     },
     captionH() {
-      return this.displayImages.length >= 9 ? 44 : 50;
+      return 52;
     },
     layoutBox() {
-      const padX = 56;
+      const padX = 48;
       const topH = 96;
       const footH = 52;
       const availW = Math.max(480, this.screenWidth - padX * 2);
@@ -203,19 +201,19 @@ export default {
       const captionH = this.captionH;
       const maxSlotW = Math.floor((availW - gapX * (cols - 1)) / cols);
       const maxSlotH = Math.floor((availH - gapY * (rows - 1)) / rows);
-      // 画框略竖，但优先塞进一页
-      let frameW = maxSlotW;
-      let frameH = Math.max(72, maxSlotH - captionH);
-      const idealH = Math.round(frameW * 1.18);
-      if (idealH < frameH) frameH = idealH;
-      const idealW = Math.round(frameH / 1.18);
-      if (idealW < frameW) frameW = idealW;
+      // 两行优先吃满高度，画框更大
+      let frameH = Math.max(100, maxSlotH - captionH);
+      let frameW = Math.max(100, maxSlotW);
+      const byHeight = Math.round(frameH / 1.2);
+      if (byHeight < frameW) frameW = Math.max(100, byHeight);
+      const byWidth = Math.round(frameW * 1.2);
+      if (byWidth < frameH) frameH = Math.max(100, byWidth);
       return {
-        cardWidth: Math.max(110, frameW),
-        cardHeight: Math.max(72, frameH),
-        cardSlotHeight: Math.max(72, frameH) + captionH,
-        gridWidth: cols * Math.max(110, frameW) + gapX * (cols - 1),
-        gridHeight: rows * (Math.max(72, frameH) + captionH) + gapY * (rows - 1)
+        cardWidth: frameW,
+        cardHeight: frameH,
+        cardSlotHeight: frameH + captionH,
+        gridWidth: cols * frameW + gapX * (cols - 1),
+        gridHeight: rows * (frameH + captionH) + gapY * (rows - 1)
       };
     },
     cardWidth() {
@@ -821,9 +819,9 @@ export default {
 }
 .frame-title {
   display: block;
-  margin-top: 8px;
+  margin-top: 10px;
   max-width: 100%;
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 700;
   color: #fff;
   text-align: center;
@@ -835,8 +833,8 @@ export default {
 }
 .frame-bpm {
   display: block;
-  margin-top: 3px;
-  font-size: 12px;
+  margin-top: 4px;
+  font-size: 13px;
   letter-spacing: 0.8px;
   color: var(--sn-gold);
   text-align: center;
