@@ -2,90 +2,65 @@
   <view class="page">
     <view class="bg-layer"></view>
     <view class="spot-layer"></view>
+    <view class="baseboard"></view>
 
-    <view class="shell">
-      <view class="sidebar">
-        <view class="brand-wrap">
-          <text class="brand">TempoScore</text>
-          <text class="brand-sub">Stage Night Practice</text>
-          <text class="brand-sub-cn">舞台夜练</text>
-        </view>
-
-        <view class="nav-list">
-          <view
-            v-for="item in navItems"
-            :key="item.id"
-            class="nav-item"
-            :class="{ active: item.id === 'sheets' }"
-          >
-            <text class="nav-icon">{{ item.icon }}</text>
-            <text class="nav-label">{{ item.label }}</text>
-          </view>
-        </view>
-
-        <view class="sidebar-foot">
-          <text class="sync-label">SYNC</text>
-          <view class="sync-btn" :class="{ 'sync-btn-focused': syncBtnFocused }">
-            <text class="sync-text">{{ syncStatusText }}</text>
-          </view>
-          <text v-if="syncProgress" class="sync-progress">{{ syncProgress }}</text>
-          <view class="qr-mini">
-            <image class="qr" :src="qrCodeUrl" mode="aspectFit" />
-            <text class="qr-hint">扫码管理</text>
-          </view>
+    <view class="top-bar">
+      <text class="top-label">LIST</text>
+      <view class="brand-center">
+        <text class="brand">TempoScore</text>
+        <view class="brand-rule"></view>
+        <text class="brand-sub">舞台夜练 · {{ displayImages.length }} 份</text>
+      </view>
+      <view class="top-actions">
+        <text class="top-time">{{ statusTime }}</text>
+        <view class="sync-btn" :class="{ 'sync-btn-focused': syncBtnFocused }">
+          <text class="sync-text">{{ syncStatusText }}</text>
         </view>
       </view>
+    </view>
+    <text v-if="syncProgress" class="sync-progress">{{ syncProgress }}</text>
 
-      <view class="main">
-        <view class="main-top">
-          <view class="main-heading">
-            <text class="main-title">全部乐谱</text>
-            <text class="main-count">{{ displayImages.length }} 份</text>
-          </view>
-          <view class="main-tools">
-            <text class="tool-chip active">LIST</text>
-            <text class="tool-meta">{{ statusTime }}</text>
-          </view>
-        </view>
+    <view v-if="displayImages.length === 0" class="empty">
+      <text class="empty-title">舞台还空着</text>
+      <text class="empty-desc">请把乐谱放到 static/scores，或按同步拉取后台曲库。</text>
+    </view>
 
-        <view v-if="displayImages.length === 0" class="empty">
-          <text class="empty-title">舞台还空着</text>
-          <text class="empty-desc">请把乐谱放到 static/scores，或按同步拉取后台曲库。</text>
-        </view>
-
-        <scroll-view
-          v-else
-          class="list"
-          scroll-y
-          :scroll-into-view="focusAnchorId"
-          :show-scrollbar="false"
-          :focusable="false"
+    <scroll-view
+      v-else
+      class="gallery"
+      scroll-x
+      :scroll-into-view="focusAnchorId"
+      :show-scrollbar="false"
+      :focusable="false"
+    >
+      <view class="gallery-track" :style="{ minWidth: galleryMinWidth + 'px' }">
+        <view
+          v-for="(item, index) in displayImages"
+          :key="item.id"
+          :id="`score-card-${index}`"
+          class="frame-card"
+          :class="{ 'is-selected': index === focusedIndex && !syncBtnFocused }"
+          :style="{ width: cardWidth + 'px' }"
         >
-          <view class="grid" :style="{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }">
-            <view
-              v-for="(item, index) in displayImages"
-              :key="item.id"
-              :id="`score-card-${index}`"
-              class="card"
-              :class="{ 'is-selected': index === focusedIndex && !syncBtnFocused }"
-            >
-              <view class="thumb-frame" :style="{ height: cardThumbHeight + 'px' }">
-                <image class="thumb" :src="item.src" mode="aspectFill" />
-              </view>
-              <view class="card-body">
-                <text class="card-title">{{ shortTitle(item) }}</text>
-                <text class="card-composer">{{ composerLine(item) }}</text>
-                <text class="card-meta">{{ metaLine(item) }}</text>
-              </view>
+          <view class="frame" :style="{ height: cardHeight + 'px' }">
+            <view class="mat">
+              <image class="sheet" :src="item.src" mode="aspectFill" />
             </view>
           </view>
-        </scroll-view>
-
-        <view class="main-foot">
-          <text class="hint">方向键浏览 · 确认打开</text>
-          <text class="page-indicator">{{ pageIndicator }}</text>
+          <text class="frame-title">{{ shortTitle(item) }}</text>
+          <text class="frame-bpm">BPM {{ item.bpm || 80 }}</text>
         </view>
       </view>
+    </scroll-view>
+
+    <view class="foot">
+      <text class="hint">左右选择 · 确认打开 · 上键同步</text>
+      <text class="page-indicator">{{ focusedIndex + 1 }} / {{ displayImages.length || 0 }}</text>
+    </view>
+
+    <view class="qr-dock">
+      <image class="qr" :src="qrCodeUrl" mode="aspectFit" />
+      <text class="qr-hint">扫码管理</text>
     </view>
   </view>
 </template>
@@ -149,10 +124,11 @@ export default {
       orderIds: [],
       sessionId: 'default',
       eventSource: null,
-      cols: 4,
+      cols: 1,
       now: Date.now(),
       clockTimer: null,
       screenWidth: 1920,
+      screenHeight: 1080,
       appKeyHandler: null,
       listenersBound: false,
       lastRemoteKey: '',
@@ -161,14 +137,7 @@ export default {
       syncBtnFocused: false,
       isSyncing: false,
       syncProgress: '',
-      modalVisible: false,
-      navItems: [
-        { id: 'sheets', label: '乐谱库', icon: '♪' },
-        { id: 'favorites', label: '收藏', icon: '★' },
-        { id: 'recent', label: '最近', icon: '◷' },
-        { id: 'collections', label: '合集', icon: '▤' },
-        { id: 'settings', label: '设置', icon: '⚙' }
-      ]
+      modalVisible: false
     };
   },
   computed: {
@@ -196,13 +165,29 @@ export default {
       );
       return sorted.concat(remain);
     },
-    // 主区可用宽度（侧栏约 280 + 边距）后按 4 列横卡计算
-    cardWidth() {
-      const main = Math.max(640, this.screenWidth - 320);
-      return Math.floor((main - 48) / this.cols);
+    // 方案 C：竖版画框；曲目少时放大，多时最多约 5 个同屏
+    gallerySlots() {
+      const n = this.displayImages.length;
+      if (n <= 0) return 3;
+      return Math.min(5, Math.max(n, 2));
     },
-    cardThumbHeight() {
-      return Math.max(120, Math.round(this.cardWidth * 0.58));
+    cardWidth() {
+      const pad = 120;
+      const gap = 28;
+      const slots = this.gallerySlots;
+      const raw = Math.floor((this.screenWidth - pad - gap * (slots - 1)) / slots);
+      return Math.max(160, Math.min(300, raw));
+    },
+    cardHeight() {
+      // 竖版画框约 1.35:1
+      const byWidth = Math.round(this.cardWidth * 1.35);
+      const maxH = Math.max(220, Math.floor(this.screenHeight * 0.48));
+      return Math.min(byWidth, maxH);
+    },
+    galleryMinWidth() {
+      const n = Math.max(1, this.displayImages.length);
+      const gap = 28;
+      return n * this.cardWidth + (n - 1) * gap + 80;
     },
     focusAnchorId() {
       return `score-card-${this.focusedIndex}`;
@@ -225,14 +210,7 @@ export default {
     },
     syncStatusText() {
       if (this.isSyncing) return '同步中...';
-      return '同步曲库';
-    },
-    pageIndicator() {
-      const total = this.displayImages.length;
-      if (!total) return '0 / 0';
-      const page = Math.floor(this.focusedIndex / this.cols) + 1;
-      const pages = Math.max(1, Math.ceil(total / this.cols));
-      return `${page} / ${pages}`;
+      return '同步';
     }
   },
   onShow() {
@@ -277,18 +255,7 @@ export default {
     shortTitle(item) {
       const raw = (item && (item.title || item.id)) || '乐谱';
       const name = String(raw).split('/').pop() || raw;
-      return name.length > 28 ? `${name.slice(0, 26)}…` : name;
-    },
-    composerLine(item) {
-      if (item && item.composer) return item.composer;
-      const bpm = (item && item.bpm) || 80;
-      return `${bpm} BPM`;
-    },
-    metaLine(item) {
-      const beats = (item && item.beatsPerBar) || 4;
-      const den = (item && item.beatDenominator) || 4;
-      const type = (item && item.type) === 'upload' ? '云端' : '本地';
-      return `${beats}/${den} · ${type}`;
+      return name.length > 22 ? `${name.slice(0, 20)}…` : name;
     },
     setScreenAlwaysOn() {
       // #ifdef APP-PLUS
@@ -347,12 +314,14 @@ export default {
       // #ifdef H5
       if (typeof window !== 'undefined') {
         this.screenWidth = window.innerWidth || this.screenWidth;
+        this.screenHeight = window.innerHeight || this.screenHeight;
         return;
       }
       // #endif
       try {
         const info = uni.getSystemInfoSync();
         this.screenWidth = info && info.windowWidth ? info.windowWidth : this.screenWidth;
+        this.screenHeight = info && info.windowHeight ? info.windowHeight : this.screenHeight;
       } catch (e) {
         // ignore
       }
@@ -501,33 +470,24 @@ export default {
     },
     moveFocus(key) {
       const total = this.displayImages.length;
-      if (!total && key !== 'left') return;
-      const cols = this.cols;
-      const rows = Math.max(1, Math.ceil(total / cols));
-      const row = Math.floor(this.focusedIndex / cols);
-      const col = this.focusedIndex % cols;
 
-      // 侧栏同步：从首列左移进入；右移回到网格
-      if (key === 'left' && (col === 0 || !total) && !this.syncBtnFocused) {
+      // 画廊：上键进同步，下键回画框，左右切换曲目
+      if (key === 'up') {
         this.syncBtnFocused = true;
         return;
       }
       if (this.syncBtnFocused) {
-        if (key === 'right' || key === 'down') {
+        if (key === 'down' || key === 'left' || key === 'right') {
           this.syncBtnFocused = false;
         }
         return;
       }
-
-      let nextRow = row;
-      let nextCol = col;
-      if (key === 'left') nextCol = Math.max(0, col - 1);
-      if (key === 'right') nextCol = Math.min(cols - 1, col + 1);
-      if (key === 'up') nextRow = Math.max(0, row - 1);
-      if (key === 'down') nextRow = Math.min(rows - 1, row + 1);
-      let next = nextRow * cols + nextCol;
-      if (next >= total) next = total - 1;
-      this.focusedIndex = Math.max(0, next);
+      if (!total) return;
+      if (key === 'left') {
+        this.focusedIndex = Math.max(0, this.focusedIndex - 1);
+      } else if (key === 'right') {
+        this.focusedIndex = Math.min(total - 1, this.focusedIndex + 1);
+      }
     },
     openFocused() {
       const item = this.displayImages[this.focusedIndex];
@@ -599,15 +559,12 @@ export default {
 <style scoped>
 .page {
   --sn-bg: #12151a;
-  --sn-bg-elevated: #1a1f27;
   --sn-teal: #2f6f6a;
-  --sn-teal-soft: rgba(47, 111, 106, 0.45);
   --sn-gold: #c9a227;
-  --sn-gold-glow: rgba(201, 162, 39, 0.45);
+  --sn-gold-soft: rgba(201, 162, 39, 0.35);
   --sn-ink: #f2f4f2;
   --sn-muted: #8b949e;
   --sn-line: rgba(232, 235, 232, 0.1);
-  --sidebar-w: 280px;
   min-height: 100vh;
   height: 100vh;
   padding: 0;
@@ -615,346 +572,280 @@ export default {
   overflow: hidden;
   color: var(--sn-ink);
   font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  display: flex;
+  flex-direction: column;
 }
 .bg-layer {
   position: absolute;
   inset: 0;
   z-index: 0;
   background:
-    radial-gradient(ellipse 55% 48% at 52% -6%, rgba(47, 111, 106, 0.32), transparent 58%),
-    linear-gradient(165deg, #171b22 0%, var(--sn-bg) 42%, #0d1014 100%);
+    radial-gradient(ellipse 70% 50% at 50% -8%, rgba(47, 111, 106, 0.22), transparent 55%),
+    linear-gradient(180deg, #171b22 0%, var(--sn-bg) 45%, #0c0e12 100%);
 }
 .spot-layer {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 3px,
-    rgba(255, 255, 255, 0.012) 3px,
-    rgba(255, 255, 255, 0.012) 4px
-  );
-  animation: spot-breathe 8s ease-in-out infinite;
+  opacity: 0.55;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(255, 255, 255, 0.012) 3px,
+      rgba(255, 255, 255, 0.012) 4px
+    );
 }
-@keyframes spot-breathe {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 0.85; }
+.baseboard {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  z-index: 1;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.45));
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
 }
-.shell {
+.top-bar,
+.gallery,
+.foot,
+.empty,
+.sync-progress {
   position: relative;
   z-index: 2;
-  display: flex;
-  height: 100vh;
-  width: 100%;
 }
-.sidebar {
-  flex: 0 0 var(--sidebar-w);
-  width: var(--sidebar-w);
-  height: 100%;
-  padding: 36px 24px 28px;
+.top-bar {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  padding: 28px 40px 8px;
   box-sizing: border-box;
+}
+.top-label {
+  font-size: 16px;
+  letter-spacing: 3px;
+  color: var(--sn-muted);
+  font-weight: 700;
+  padding-top: 10px;
+}
+.brand-center {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--sn-line);
-  background: rgba(12, 14, 18, 0.35);
-}
-.brand-wrap {
-  margin-bottom: 36px;
+  align-items: center;
+  text-align: center;
 }
 .brand {
-  display: block;
-  font-size: 42px;
+  font-size: 48px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.5px;
+  color: var(--sn-gold);
   line-height: 1.05;
-  color: #fff;
-  font-family: "Segoe UI", "PingFang SC", sans-serif;
+  font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
+}
+.brand-rule {
+  width: 120px;
+  height: 2px;
+  margin-top: 10px;
+  background: linear-gradient(90deg, transparent, var(--sn-gold), transparent);
 }
 .brand-sub {
-  display: block;
   margin-top: 10px;
   font-size: 15px;
-  color: var(--sn-teal);
-  letter-spacing: 1.2px;
-  font-weight: 600;
-}
-.brand-sub-cn {
-  display: block;
-  margin-top: 4px;
-  font-size: 13px;
   color: var(--sn-muted);
-  letter-spacing: 2px;
+  letter-spacing: 1.5px;
 }
-.nav-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.nav-item {
+.top-actions {
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px;
-  border-radius: 10px;
+  padding-top: 4px;
+}
+.top-time {
+  font-size: 15px;
   color: var(--sn-muted);
-}
-.nav-item.active {
-  background: var(--sn-teal-soft);
-  color: #fff;
-}
-.nav-icon {
-  font-size: 18px;
-  width: 22px;
-  text-align: center;
-}
-.nav-label {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-}
-.sidebar-foot {
-  margin-top: auto;
-  padding-top: 18px;
-}
-.sync-label {
-  display: block;
-  font-size: 12px;
-  letter-spacing: 2.5px;
-  color: var(--sn-muted);
-  font-weight: 600;
-  margin-bottom: 10px;
+  letter-spacing: 0.5px;
 }
 .sync-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  padding: 16px 18px;
+  padding: 12px 20px;
   background: var(--sn-teal);
   border: 2px solid transparent;
-  border-radius: 10px;
+  border-radius: 8px;
   box-sizing: border-box;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .sync-btn-focused {
   border-color: var(--sn-gold) !important;
-  box-shadow: 0 0 0 3px var(--sn-gold-glow);
-  transform: translateY(-1px);
+  box-shadow: 0 0 0 3px var(--sn-gold-soft);
 }
 .sync-text {
-  font-size: 18px;
+  font-size: 16px;
   color: #fff;
   font-weight: 700;
   letter-spacing: 1px;
 }
 .sync-progress {
   display: block;
-  margin-top: 10px;
-  font-size: 13px;
+  text-align: center;
+  font-size: 14px;
   color: var(--sn-teal);
-}
-.qr-mini {
-  margin-top: 18px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-.qr {
-  width: 72px;
-  height: 72px;
-  background: #fff;
-  border-radius: 6px;
-}
-.qr-hint {
-  font-size: 12px;
-  color: var(--sn-muted);
-}
-.main {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 32px 36px 20px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-}
-.main-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 22px;
-  flex-shrink: 0;
-}
-.main-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-}
-.main-title {
-  font-size: 34px;
-  font-weight: 700;
-  color: #fff;
-  letter-spacing: 0.2px;
-}
-.main-count {
-  font-size: 18px;
-  color: var(--sn-muted);
-  font-weight: 500;
-}
-.main-tools {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.tool-chip {
-  font-size: 15px;
-  letter-spacing: 1.5px;
-  color: var(--sn-muted);
-  font-weight: 700;
-  padding-bottom: 4px;
-  border-bottom: 2px solid transparent;
-}
-.tool-chip.active {
-  color: var(--sn-teal);
-  border-bottom-color: var(--sn-teal);
-}
-.tool-meta {
-  font-size: 15px;
-  color: var(--sn-muted);
+  margin-top: 4px;
 }
 .empty {
-  margin-top: 64px;
-  max-width: 520px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 .empty-title {
-  display: block;
-  font-size: 32px;
+  font-size: 34px;
   color: #fff;
-  margin-bottom: 10px;
+  font-family: "Georgia", "Songti SC", serif;
 }
 .empty-desc {
-  display: block;
   font-size: 18px;
   color: var(--sn-muted);
-  line-height: 1.5;
 }
-.list {
+.gallery {
   flex: 1 1 auto;
   min-height: 0;
-  height: auto;
   width: 100%;
+  display: flex;
+  align-items: center;
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
 }
-.list:focus,
-.list:focus-visible,
-.list:active {
+.gallery:focus,
+.gallery:focus-visible,
+.gallery:active {
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
 }
-.grid {
-  display: grid;
-  gap: 22px 20px;
-  align-content: start;
-  padding-bottom: 12px;
-}
-.card {
-  border: 3px solid transparent;
-  border-radius: 12px;
-  padding: 8px;
-  background: transparent;
+.gallery-track {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px 60px 12px;
   box-sizing: border-box;
-  outline: none;
+  margin: 0 auto;
+}
+.frame-card {
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  white-space: normal;
+  vertical-align: bottom;
+}
+.frame {
+  width: 100%;
+  border-radius: 4px;
+  padding: 10px;
+  box-sizing: border-box;
+  background: #1a1f27;
+  border: 3px solid rgba(232, 235, 232, 0.12);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
-.card.is-selected {
+.frame-card.is-selected .frame {
   border-color: var(--sn-gold);
-  box-shadow: 0 0 0 4px var(--sn-gold-glow);
-  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 4px var(--sn-gold-soft),
+    0 22px 48px rgba(0, 0, 0, 0.42);
+  transform: translateY(-8px);
 }
-.card:focus,
-.card:active,
-.card:focus-visible {
-  outline: none !important;
-}
-.thumb-frame {
+.mat {
   width: 100%;
-  border-radius: 8px;
+  height: 100%;
+  border-radius: 2px;
   overflow: hidden;
-  background: #0c0e12;
-  border: 1px solid var(--sn-line);
+  background: #efe8dc;
 }
-.thumb {
+.sheet {
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
+  background: #f4f1ea;
 }
-.card-body {
-  padding: 12px 4px 6px;
-}
-.card-title {
+.frame-title {
   display: block;
-  font-size: 22px;
+  margin-top: 16px;
+  max-width: 100%;
+  font-size: 20px;
   font-weight: 700;
   color: #fff;
-  line-height: 1.25;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
 }
-.card-composer {
+.frame-bpm {
   display: block;
   margin-top: 6px;
-  font-size: 16px;
-  color: rgba(242, 244, 242, 0.78);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 15px;
+  letter-spacing: 1px;
+  color: var(--sn-gold);
+  text-align: center;
+  font-weight: 600;
 }
-.card-meta {
-  display: block;
-  margin-top: 4px;
-  font-size: 14px;
-  color: var(--sn-muted);
-  letter-spacing: 0.3px;
+.frame-card:not(.is-selected) .frame-bpm {
+  color: rgba(201, 162, 39, 0.55);
 }
-.card.is-selected .card-composer,
-.card.is-selected .card-meta {
-  color: rgba(201, 162, 39, 0.92);
-}
-.main-foot {
+.foot {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 14px;
+  padding: 10px 40px 28px;
 }
-.hint {
+.hint,
+.page-indicator {
   font-size: 15px;
   color: var(--sn-muted);
   letter-spacing: 0.4px;
 }
-.page-indicator {
-  font-size: 15px;
+.qr-dock {
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: scale(0.55);
+  transform-origin: right bottom;
+  opacity: 0.85;
+}
+.qr {
+  width: 96px;
+  height: 96px;
+  background: #fff;
+  border-radius: 6px;
+}
+.qr-hint {
+  font-size: 14px;
   color: var(--sn-muted);
-  font-variant-numeric: tabular-nums;
 }
 @media screen and (max-width: 1280px) {
-  .page { --sidebar-w: 240px; }
-  .brand { font-size: 34px; }
-  .main-title { font-size: 28px; }
-  .card-title { font-size: 18px; }
-  .nav-label { font-size: 17px; }
-  .main { padding: 24px 24px 16px; }
-  .sidebar { padding: 28px 18px 22px; }
+  .brand { font-size: 40px; }
+  .frame-title { font-size: 17px; }
+  .top-bar { padding: 22px 28px 6px; }
+  .gallery-track { padding: 18px 36px 8px; gap: 20px; }
 }
 </style>
