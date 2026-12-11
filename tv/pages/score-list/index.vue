@@ -8,7 +8,6 @@
         <text class="status-right">在线 · {{ displayImages.length }} 张</text>
       </view>
       <view class="title-row">
-        <view class="accent"></view>
         <text class="title">乐谱列表</text>
         <text class="title-tag">TV</text>
         <view class="sync-btn" :class="{ 'sync-btn-focused': syncBtnFocused }">
@@ -46,8 +45,6 @@
       </view>
     </scroll-view>
 
-    <view class="purple-rail"></view>
-
     <view class="manage-block">
       <text class="manage-label">扫码管理</text>
       <image class="qr" :src="qrCodeUrl" mode="aspectFit" />
@@ -60,9 +57,8 @@
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { getMergedSheetList } from '@/src/api/sheetApi';
 import { getApiHost } from '@/src/config/api';
-import { syncAllImages, getLocalSyncedImages, needsFirstSync } from '@/src/utils/syncImages';
-import { pitchRelay } from '@/src/services/pitchRelay';
-import { ensurePitchSession, isFourDigitSession } from '@/src/utils/pitchSession';
+import { syncAllImages, getLocalSyncedImages } from '@/src/utils/syncImages';
+import { ensureControlSession, isFourDigitSession } from '@/src/utils/controlSession';
 
 const KEY_MAP = {
   13: 'enter',
@@ -198,10 +194,8 @@ export default {
     this.initLayout();
     this.loadData();
     this.initSession();
-    this.startPitchRelay();
     this.connectControlChannel();
     this.startClock();
-    this.initAppStartTime();
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', this.initLayout);
     }
@@ -290,13 +284,6 @@ export default {
         this.screenWidth = info && info.windowWidth ? info.windowWidth : this.screenWidth;
       } catch (e) {
         // ignore
-      }
-    },
-    initAppStartTime() {
-      const stored = uni.getStorageSync('app_start_time');
-      if (!stored) {
-        const now = Date.now();
-        uni.setStorageSync('app_start_time', now);
       }
     },
     startClock() {
@@ -399,18 +386,7 @@ export default {
           if (isFourDigitSession(session)) preferred = String(session).trim();
         }
       }
-      this.sessionId = ensurePitchSession({ preferred });
-    },
-    async startPitchRelay() {
-      try {
-        const st = await pitchRelay.start({ port: 9091 });
-        const lanIp = st.lanIp || '';
-        if (lanIp) {
-          uni.setStorageSync('tv_pitch_lan_ip', lanIp);
-        }
-      } catch (e) {
-        // 详情页会展示连接信息；列表页仅启动中继
-      }
+      this.sessionId = ensureControlSession({ preferred });
     },
     connectControlChannel() {
       if (typeof EventSource === 'undefined' || typeof location === 'undefined') return;
@@ -568,7 +544,6 @@ export default {
 }
 .header,
 .list,
-.purple-rail,
 .manage-block,
 .empty {
   position: relative;
@@ -594,9 +569,6 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.accent {
-  display: none;
 }
 .title {
   display: block;
@@ -728,9 +700,6 @@ export default {
   line-height: 1.2;
   text-align: center;
 }
-.purple-rail {
-  display: none;
-}
 .manage-block {
   position: fixed;
   right: 42px;
@@ -759,16 +728,6 @@ export default {
   height: 211.2px;
   background: #fff;
   border-radius: 10px;
-}
-.qr-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #1f2634;
-}
-.qr-fallback-text {
-  color: #d4deeb;
-  font-size: 16px;
 }
 .qr-hint {
   display: block;

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# 将 uni-app 构建产物同步到 Android assets，并强制带上 static/gif
+# 将 uni-app 构建产物中的静态资源补齐，避免打包漏拷 static
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# HBuilderX / CLI 常见产物路径
 CANDIDATES=(
   "$ROOT/unpackage/dist/build/app-plus"
   "$ROOT/unpackage/dist/build/app"
@@ -19,33 +18,18 @@ for d in "${CANDIDATES[@]}"; do
   fi
 done
 
-APPID="__UNI__C9AA01F"
-DEST="$ROOT/android/app/src/main/assets/apps/${APPID}/www"
-
-"$ROOT/scripts/ensure-pitch-sprites.sh"
+"$ROOT/scripts/ensure-static-assets.sh"
 
 if [[ -z "$SRC" ]]; then
   echo "未找到 uni-app 构建产物。"
   echo "请先用 HBuilderX「发行 → 原生 App-本地打包」或 CLI 构建 App，"
   echo "产物目录之一应为: unpackage/dist/build/app-plus"
-  echo
-  echo "仍将 gif 资源预置到 Android assets，便于离线壳集成："
-  mkdir -p "$DEST/static/gif"
-  rsync -a "$ROOT/static/gif/" "$DEST/static/gif/"
-  echo "已预置: $DEST/static/gif"
-  ls -la "$DEST/static/gif"
-  exit 0
+  exit 1
 fi
 
-mkdir -p "$DEST"
-rsync -a --delete \
-  --exclude '.DS_Store' \
-  "$SRC/" "$DEST/"
+mkdir -p "$SRC/static/gif"
+cp -a "$ROOT/static/gif/." "$SRC/static/gif/"
+cp -a "$ROOT/static/freesound.mp3" "$SRC/static/freesound.mp3"
 
-# 强制覆盖/补齐动画（防止构建产物漏拷 static/gif）
-mkdir -p "$DEST/static/gif"
-rsync -a "$ROOT/static/gif/" "$DEST/static/gif/"
-
-echo "已同步 www → $DEST"
-echo "动画资源："
-ls -la "$DEST/static/gif"
+echo "已同步静态资源 → $SRC/static"
+ls -la "$SRC/static/gif"
