@@ -6,8 +6,8 @@
     <view class="left-section">
       <view class="score-hero">
         <text class="eyebrow">DETAIL</text>
-        <text class="hero-title">{{ currentTitle || '乐谱详情' }}</text>
-        <text class="hero-sub">第 {{ pageIndex + 1 }} / {{ totalPages }} 页</text>
+        <text class="hero-title">{{ displayTitle }}</text>
+        <text class="hero-sub">{{ displaySubtitle }}</text>
       </view>
       <view class="score-wrap">
         <view v-if="!currentImage" class="empty">未找到图片。</view>
@@ -21,16 +21,21 @@
     </view>
 
     <view class="right-section">
+      <view class="sidebar-clock-mini">
+        <text class="mini-time">{{ currentTimeShort }}</text>
+        <text class="mini-date">{{ chineseDateText }}</text>
+      </view>
+
       <view class="sidebar-panel time-info-block">
         <text class="section-label">TIME</text>
-        <text class="current-time">{{ currentTimeWithSeconds }}</text>
+        <text class="current-time">{{ currentTimeShort }}</text>
         <text class="current-date-cn">{{ chineseDateText }}</text>
       </view>
 
       <view class="sidebar-panel info-block">
         <text class="section-label">SHEET TITLE</text>
-        <text class="sheet-title">{{ currentTitle }}</text>
-        <text class="page-info">第 {{ pageIndex + 1 }} / {{ totalPages }} 页</text>
+        <text class="sheet-title">{{ displayTitle }}</text>
+        <text class="page-info">{{ displaySubtitle }}</text>
       </view>
 
       <view class="sidebar-panel metro-block">
@@ -40,13 +45,14 @@
         </view>
 
         <view class="metro-bpm-row">
+          <view class="metro-icon">♩</view>
           <text class="bpm-value">{{ bpm }}</text>
           <text class="bpm-unit">BPM</text>
         </view>
 
         <view class="metro-sig-row">
           <text class="sig-value">{{ beatsPerBar }}/{{ beatDenominator }}</text>
-          <text class="sig-label">拍号 · 第 {{ currentBeatLabel }} 拍</text>
+          <text class="sig-label">TIME SIGNATURE · 第 {{ currentBeatLabel }} 拍</text>
         </view>
 
         <view class="beat-display">
@@ -180,6 +186,14 @@ export default {
       if (!item) return '乐谱预览';
       return item.title || '乐谱预览';
     },
+    displayTitle() {
+      const raw = this.currentTitle || '乐谱详情';
+      const name = String(raw).split('/').pop() || raw;
+      return name;
+    },
+    displaySubtitle() {
+      return `第 ${this.pageIndex + 1} / ${this.totalPages || 1} 页`;
+    },
     currentBeatLabel() {
       return this.currentBeat > 0 ? this.currentBeat : 1;
     },
@@ -189,6 +203,15 @@ export default {
       const m = String(date.getMinutes()).padStart(2, '0');
       const s = String(date.getSeconds()).padStart(2, '0');
       return `${h}:${m}:${s}`;
+    },
+    currentTimeShort() {
+      const date = new Date(this.now);
+      let h = date.getHours();
+      const m = String(date.getMinutes()).padStart(2, '0');
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12;
+      if (h === 0) h = 12;
+      return `${h}:${m} ${ampm}`;
     },
     chineseDateText() {
       const date = new Date(this.now);
@@ -747,11 +770,11 @@ export default {
   --sn-bg: #12151a;
   --sn-bg-elevated: #1a1f27;
   --sn-teal: #2f6f6a;
-  --sn-teal-soft: rgba(47, 111, 106, 0.4);
   --sn-gold: #c9a227;
-  --sn-ink: #e8ebe8;
+  --sn-ink: #f2f4f2;
   --sn-muted: #8b949e;
-  --sn-line: rgba(232, 235, 232, 0.1);
+  --sn-line: rgba(232, 235, 232, 0.12);
+  --sidebar-w: min(420px, 30vw);
   min-height: 100vh;
   height: 100vh;
   overflow: hidden;
@@ -762,16 +785,14 @@ export default {
   color: var(--sn-ink);
   font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
 }
-
 .bg-layer {
   position: absolute;
   inset: 0;
   z-index: 0;
   background:
-    radial-gradient(ellipse 70% 50% at 30% -8%, rgba(47, 111, 106, 0.22), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 28% -8%, rgba(47, 111, 106, 0.24), transparent 55%),
     linear-gradient(165deg, #161a21 0%, var(--sn-bg) 45%, #0e1115 100%);
 }
-
 .spot-layer {
   position: absolute;
   inset: 0;
@@ -786,70 +807,59 @@ export default {
   );
   animation: spot-breathe 8s ease-in-out infinite;
 }
-
 @keyframes spot-breathe {
   0%, 100% { opacity: 0.5; }
   50% { opacity: 0.85; }
 }
-
 .left-section,
 .right-section {
   position: relative;
   z-index: 1;
 }
-
 .left-section {
   flex: 1;
   min-width: 0;
   height: 100vh;
-  padding: 16px 12px 16px 18px;
+  padding: 28px 24px 28px 36px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
 }
-
 .score-hero {
-  margin-bottom: 10px;
+  margin-bottom: 18px;
   flex-shrink: 0;
 }
-
 .eyebrow {
   display: block;
-  font-size: 10px;
-  letter-spacing: 2.5px;
+  font-size: 14px;
+  letter-spacing: 3px;
   color: var(--sn-muted);
-  font-weight: 600;
-  margin-bottom: 4px;
+  font-weight: 700;
+  margin-bottom: 10px;
 }
-
 .hero-title {
   display: block;
-  font-size: 22px;
+  font-size: 40px;
   font-weight: 700;
-  color: var(--sn-ink);
-  line-height: 1.2;
-  font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
-  max-width: 92%;
+  color: #fff;
+  line-height: 1.15;
+  max-width: 95%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
 .hero-sub {
   display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--sn-muted);
+  margin-top: 10px;
+  font-size: 20px;
+  color: rgba(242, 244, 242, 0.72);
 }
-
 .right-section {
-  --sidebar-pad-y: 16px;
-  --sidebar-gap: 0;
-  flex: 0 0 280px;
-  width: 280px;
-  max-width: 280px;
+  flex: 0 0 var(--sidebar-w);
+  width: var(--sidebar-w);
+  max-width: var(--sidebar-w);
   height: 100vh;
-  padding: var(--sidebar-pad-y) 16px var(--sidebar-pad-y) 18px;
+  padding: 28px 28px 28px 30px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -860,252 +870,258 @@ export default {
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
 }
-
+.sidebar-clock-mini {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.mini-time {
+  font-size: 14px;
+  color: var(--sn-ink);
+  font-weight: 600;
+}
+.mini-date {
+  font-size: 13px;
+  color: var(--sn-muted);
+}
 .sidebar-panel {
   flex: 0 0 auto;
   min-width: 0;
   box-sizing: border-box;
-  padding: 14px 0;
+  padding: 22px 0;
   border-bottom: 1px solid var(--sn-line);
   background: transparent;
 }
-
 .metro-block {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
   border-bottom: none;
+  display: flex;
+  flex-direction: column;
 }
-
 .section-label {
   display: block;
-  font-size: 10px;
-  letter-spacing: 2px;
+  font-size: 13px;
+  letter-spacing: 2.5px;
   color: var(--sn-muted);
-  font-weight: 600;
-  margin-bottom: 8px;
+  font-weight: 700;
+  margin-bottom: 12px;
 }
-
 .score-wrap {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--sn-bg-elevated);
-  padding: 10px;
+  padding: 14px;
   display: flex;
   border: 1px solid var(--sn-line);
 }
-
 .canvas {
   flex: 1;
-  border-radius: 4px;
+  border-radius: 8px;
   background: #f4f1ea;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
-
 .score-image {
   width: 100%;
   height: 100%;
   display: block;
   background: #fff;
 }
-
 .empty {
   color: var(--sn-muted);
   margin-top: 50px;
   text-align: center;
   width: 100%;
+  font-size: 20px;
 }
-
 .img-error {
   margin: 11px;
   padding: 8px;
   border-radius: 6px;
   background: #3b1212;
 }
-
 .img-error text {
   color: #ffc8c8;
-  font-size: 9px;
+  font-size: 12px;
 }
-
 .time-info-block {
-  padding-top: 0;
+  padding-top: 10px;
 }
-
 .current-time {
   display: block;
-  font-size: 28px;
+  font-size: 48px;
   font-weight: 700;
-  color: var(--sn-ink);
+  color: #fff;
   letter-spacing: 0.5px;
   text-align: left;
-  line-height: 1.1;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
-
 .current-date-cn {
   display: block;
-  margin-top: 6px;
-  font-size: 13px;
+  margin-top: 10px;
+  font-size: 18px;
   color: var(--sn-muted);
   text-align: left;
   line-height: 1.2;
 }
-
 .sheet-title {
   display: block;
-  color: var(--sn-ink);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  word-break: break-all;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-word;
 }
-
 .page-info {
   display: block;
-  margin-top: 6px;
+  margin-top: 10px;
   color: var(--sn-muted);
-  font-size: 11px;
+  font-size: 16px;
 }
-
 .metro-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
-
 .metro-header .section-label {
   margin-bottom: 0;
 }
-
 .metro-status {
   color: var(--sn-muted);
-  font-size: 11px;
+  font-size: 14px;
+  font-weight: 600;
 }
-
 .metro-status.running {
   color: var(--sn-gold);
 }
-
 .metro-bpm-row {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 10px 0 6px;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 10px;
 }
-
+.metro-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(242, 244, 242, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  color: #fff;
+  flex-shrink: 0;
+}
 .bpm-value {
-  font-size: 40px;
+  font-size: 56px;
   font-weight: 700;
-  color: var(--sn-ink);
+  color: #fff;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-
 .bpm-unit {
-  font-size: 13px;
+  font-size: 18px;
   color: var(--sn-muted);
-  letter-spacing: 1px;
-  font-weight: 600;
+  letter-spacing: 1.5px;
+  font-weight: 700;
+  align-self: flex-end;
+  margin-bottom: 8px;
 }
-
 .metro-sig-row {
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
-
 .sig-value {
   display: block;
-  font-size: 18px;
+  font-size: 28px;
   font-weight: 700;
-  color: var(--sn-ink);
+  color: #fff;
 }
-
 .sig-label {
   display: block;
-  margin-top: 2px;
-  font-size: 11px;
+  margin-top: 6px;
+  font-size: 13px;
+  letter-spacing: 1.2px;
   color: var(--sn-muted);
+  font-weight: 600;
 }
-
 .beat-display {
-  margin-bottom: 14px;
+  margin-bottom: 22px;
   flex-shrink: 0;
 }
-
 .beat-dots {
   display: flex;
   justify-content: flex-start;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
-
 .beat-dot {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  border: 1.5px solid rgba(232, 235, 232, 0.45);
+  border: 2px solid rgba(232, 235, 232, 0.5);
   background: transparent;
   box-sizing: border-box;
   transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
 }
-
 .beat-dot.active {
   background: var(--sn-gold);
   border-color: var(--sn-gold);
-  transform: scale(1.15);
+  transform: scale(1.18);
 }
-
 .start-btn {
   width: 100%;
   margin: 0;
   background: var(--sn-teal) !important;
   color: #fff !important;
   border: none;
-  font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 1px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
   line-height: 1.4;
-  padding: 12px 16px;
+  padding: 18px 16px;
   height: auto;
-  border-radius: 6px;
+  border-radius: 12px;
+  margin-top: auto;
 }
-
 .start-btn.running {
-  background: rgba(201, 162, 39, 0.85) !important;
+  background: rgba(201, 162, 39, 0.9) !important;
   color: #12151a !important;
 }
-
 .open-panel-btn {
-  margin-top: 8px;
+  margin-top: 12px;
   width: 100%;
   background: transparent !important;
   color: var(--sn-ink) !important;
   border: 1px solid rgba(47, 111, 106, 0.55) !important;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1.4;
-  padding: 8px 12px;
+  padding: 12px;
   height: auto;
-  border-radius: 6px;
+  border-radius: 10px;
 }
-
+@media screen and (max-width: 1100px) {
+  .page { --sidebar-w: min(320px, 32vw); }
+  .hero-title { font-size: 32px; }
+  .current-time { font-size: 40px; }
+  .bpm-value { font-size: 46px; }
+  .left-section { padding: 22px 18px 22px 24px; }
+  .right-section { padding: 22px 20px; }
+}
 @media screen and (max-height: 720px) {
-  .right-section {
-    --sidebar-pad-y: 10px;
-    padding: var(--sidebar-pad-y) 12px var(--sidebar-pad-y) 14px;
-  }
-
-  .bpm-value {
-    font-size: 32px;
-  }
-
-  .hero-title {
-    font-size: 18px;
-  }
+  .hero-title { font-size: 28px; }
+  .current-time { font-size: 36px; }
+  .bpm-value { font-size: 42px; }
+  .sidebar-panel { padding: 14px 0; }
+  .start-btn { padding: 14px 16px; font-size: 17px; }
 }
 </style>

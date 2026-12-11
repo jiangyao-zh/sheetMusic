@@ -79,11 +79,10 @@ export default {
 
 .panel-title {
   display: block;
-  font-size: 24px;
+  font-size: 32px;
   font-weight: 700;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
   color: var(--sn-ink);
-  font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
 }
 
 .row {
@@ -104,12 +103,12 @@ export default {
 }
 
 .label {
-  font-size: 18px;
+  font-size: 22px;
   color: var(--sn-muted);
 }
 
 .value {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
   color: var(--sn-ink);
   font-variant-numeric: tabular-nums;
