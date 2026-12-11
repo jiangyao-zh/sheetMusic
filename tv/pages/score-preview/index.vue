@@ -4,11 +4,6 @@
     <view class="spot-layer"></view>
 
     <view class="left-section">
-      <view class="score-hero">
-        <text class="eyebrow">DETAIL</text>
-        <text class="hero-title">{{ displayTitle }}</text>
-        <text class="hero-sub">{{ displaySubtitle }}</text>
-      </view>
       <view class="score-wrap">
         <view v-if="!currentImage" class="empty">未找到图片。</view>
         <view v-else class="canvas">
@@ -34,9 +29,9 @@
       </view>
 
       <view class="sidebar-panel info-block">
-        <text class="section-label">PAGE</text>
-        <text class="sheet-title">{{ displaySubtitle }}</text>
-        <text class="page-info">{{ pageMetaLine }}</text>
+        <text class="section-label">SHEET</text>
+        <text class="sheet-title">{{ displayTitle }}</text>
+        <text class="page-info">{{ displaySubtitle }} · {{ pageMetaLine }}</text>
       </view>
 
       <view class="sidebar-panel metro-block">
@@ -837,39 +832,10 @@ export default {
   flex: 1;
   min-width: 0;
   height: 100vh;
-  padding: 28px 24px 28px 36px;
+  padding: 20px 18px 20px 24px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-}
-.score-hero {
-  margin-bottom: 18px;
-  flex-shrink: 0;
-}
-.eyebrow {
-  display: block;
-  font-size: 14px;
-  letter-spacing: 3px;
-  color: var(--sn-muted);
-  font-weight: 700;
-  margin-bottom: 10px;
-}
-.hero-title {
-  display: block;
-  font-size: 40px;
-  font-weight: 700;
-  color: #fff;
-  line-height: 1.15;
-  max-width: 95%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.hero-sub {
-  display: block;
-  margin-top: 10px;
-  font-size: 20px;
-  color: rgba(242, 244, 242, 0.72);
 }
 .right-section {
   flex: 0 0 var(--sidebar-w);
@@ -1139,17 +1105,16 @@ export default {
 }
 @media screen and (max-width: 1100px) {
   .page { --sidebar-w: min(320px, 32vw); }
-  .hero-title { font-size: 32px; }
   .current-time { font-size: 40px; }
   .bpm-value { font-size: 46px; }
-  .left-section { padding: 22px 18px 22px 24px; }
+  .left-section { padding: 14px 12px 14px 16px; }
   .right-section { padding: 22px 20px; }
 }
 @media screen and (max-height: 720px) {
-  .hero-title { font-size: 28px; }
   .current-time { font-size: 36px; }
   .bpm-value { font-size: 42px; }
   .sidebar-panel { padding: 14px 0; }
   .start-btn { padding: 14px 16px; font-size: 17px; }
+  .left-section { padding: 12px; }
 }
 </style>
