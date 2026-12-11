@@ -176,12 +176,14 @@ export default {
       const gap = 28;
       const slots = this.gallerySlots;
       const raw = Math.floor((this.screenWidth - pad - gap * (slots - 1)) / slots);
-      return Math.max(160, Math.min(300, raw));
+      // 曲目少时略加宽，仍保持竖框观感
+      const cap = this.displayImages.length <= 3 ? 260 : 220;
+      return Math.max(150, Math.min(cap, raw));
     },
     cardHeight() {
-      // 竖版画框约 1.35:1
-      const byWidth = Math.round(this.cardWidth * 1.35);
-      const maxH = Math.max(220, Math.floor(this.screenHeight * 0.48));
+      // 方案 C 竖版画框约 3:4
+      const byWidth = Math.round(this.cardWidth * 1.42);
+      const maxH = Math.max(240, Math.floor(this.screenHeight * 0.52));
       return Math.min(byWidth, maxH);
     },
     galleryMinWidth() {
