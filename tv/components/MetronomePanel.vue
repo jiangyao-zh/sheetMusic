@@ -4,12 +4,13 @@
  * @LastEditors: jiangyao
  * @LastEditTime: 2026-04-02 22:06:04
  * @FilePath: /sheetMusic/tv/components/MetronomePanel.vue
- * @Description: 
- * 
- * Copyright (c) 2026 by JY, All Rights Reserved. 
+ * @Description: Stage Night 节拍器设置面板
+ *
+ * Copyright (c) 2026 by JY, All Rights Reserved.
 -->
 <template>
   <view v-if="visible" class="panel">
+    <text class="panel-eyebrow">METRONOME</text>
     <text class="panel-title">节拍器设置</text>
     <view class="row" :class="{ active: activeIndex === 0 }">
       <text class="label">BPM</text>
@@ -25,7 +26,7 @@
     </view>
     <view class="row" :class="{ active: activeIndex === 3 }">
       <text class="label">节拍器</text>
-      <text class="value">{{ enabled ? "停止" : "启动" }}</text>
+      <text class="value action">{{ enabled ? "停止" : "启动" }}</text>
     </view>
   </view>
 </template>
@@ -46,6 +47,11 @@ export default {
 
 <style scoped>
 .panel {
+  --sn-bg: #1a1f27;
+  --sn-teal: #2f6f6a;
+  --sn-gold: #c9a227;
+  --sn-ink: #e8ebe8;
+  --sn-muted: #8b949e;
   position: fixed;
   left: 50%;
   top: 50%;
@@ -53,43 +59,67 @@ export default {
   max-width: 92vw;
   max-height: 88vh;
   overflow: auto;
-  border-radius: 16px;
-  background: rgba(15, 17, 21, 0.92);
-  border: 1px solid #2d3442;
-  padding: 18px;
+  border-radius: 10px;
+  background: rgba(26, 31, 39, 0.96);
+  border: 1px solid rgba(47, 111, 106, 0.45);
+  padding: 22px 20px;
   z-index: 999;
   transform: translate(-50%, -50%);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+}
+
+.panel-eyebrow {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 2.5px;
+  color: var(--sn-muted);
+  font-weight: 600;
+  margin-bottom: 4px;
 }
 
 .panel-title {
   display: block;
   font-size: 24px;
   font-weight: 700;
-  margin-bottom: 10px;
+  margin-bottom: 16px;
+  color: var(--sn-ink);
+  font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
 }
 
 .row {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   margin-bottom: 8px;
-  border-radius: 8px;
-  padding: 10px 12px;
-  background: rgba(45, 52, 66, 0.4);
+  border-radius: 6px;
+  padding: 12px 14px;
+  background: rgba(18, 21, 26, 0.55);
+  border: 1px solid transparent;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
 .row.active {
-  outline: 1px solid #4fa3ff;
-  background: rgba(79, 163, 255, 0.22);
+  border-color: var(--sn-gold);
+  background: rgba(201, 162, 39, 0.12);
 }
 
 .label {
-  font-size: 20px;
-  color: #dbe2ee;
+  font-size: 18px;
+  color: var(--sn-muted);
 }
 
 .value {
   font-size: 20px;
   font-weight: 700;
-  color: #f9fbff;
+  color: var(--sn-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.value.action {
+  color: var(--sn-teal);
+}
+
+.row.active .value.action {
+  color: var(--sn-gold);
 }
 </style>

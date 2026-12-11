@@ -32,9 +32,9 @@ export default {
 
 <style>
 page {
-  background: #0f1115;
-  color: #f3f5f7;
-  font-family: "Noto Sans SC", "PingFang SC", sans-serif;
+  background: #12151a;
+  color: #e8ebe8;
+  font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
 }
 
 scroll-view,

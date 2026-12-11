@@ -1,15 +1,18 @@
 <template>
   <view class="page">
     <view class="bg-layer"></view>
+    <view class="spot-layer"></view>
 
     <view class="header">
       <view class="status-row">
-        <text class="status-left">{{ statusTime }} <text class="status-date-cn">{{ chineseDate }}</text></text>
+        <text class="status-left">{{ statusTime }} · {{ chineseDate }}</text>
         <text class="status-right">在线 · {{ displayImages.length }} 张</text>
       </view>
       <view class="title-row">
-        <text class="title">乐谱列表</text>
-        <text class="title-tag">TV</text>
+        <view class="brand-wrap">
+          <text class="brand">TempoScore</text>
+          <text class="brand-sub">舞台夜练</text>
+        </view>
         <view class="sync-btn" :class="{ 'sync-btn-focused': syncBtnFocused }">
           <text class="sync-text">{{ syncStatusText }}</text>
         </view>
@@ -18,7 +21,8 @@
     </view>
 
     <view v-if="displayImages.length === 0" class="empty">
-      <text>请把乐谱图片放到 static/scores 目录下。</text>
+      <text class="empty-title">舞台还空着</text>
+      <text class="empty-desc">请把乐谱图片放到 static/scores，或点击同步拉取后台曲库。</text>
     </view>
 
     <scroll-view
@@ -38,9 +42,12 @@
           :class="{ 'is-selected': index === focusedIndex && !syncBtnFocused }"
           :style="{ width: itemSize + 'px' }"
         >
-          <text class="card-title">{{ item.title || `乐谱 ${index + 1}` }}</text>
-          <image class="thumb" :src="item.src" mode="aspectFit" :style="{ width: (itemSize - 12) + 'px', height: (itemSize - 12) + 'px' }" />
-          <text class="index-tag">{{ index + 1 }}</text>
+          <view class="thumb-frame" :style="{ width: (itemSize - 16) + 'px', height: (itemSize - 16) + 'px' }">
+            <image class="thumb" :src="item.src" mode="aspectFit" />
+            <text class="index-tag">{{ index + 1 }}</text>
+          </view>
+          <text class="card-title">{{ shortTitle(item) }}</text>
+          <text class="card-meta">{{ item.bpm || 80 }} BPM · {{ (item.beatsPerBar || 4) }}/{{ (item.beatDenominator || 4) }}</text>
         </view>
       </view>
     </scroll-view>
@@ -48,7 +55,7 @@
     <view class="manage-block">
       <text class="manage-label">扫码管理</text>
       <image class="qr" :src="qrCodeUrl" mode="aspectFit" />
-      <text class="qr-hint">扫码继续浏览</text>
+      <text class="qr-hint">手机继续浏览</text>
     </view>
   </view>
 </template>
@@ -153,9 +160,9 @@ export default {
       return sorted.concat(remain);
     },
     itemSize() {
-      // TV 4K 下 rpx 会过大，改用 px 并限制尺寸区间
-      const raw = Math.floor((this.screenWidth - 420) / this.cols);
-      return Math.max(96, Math.min(180, raw));
+      // Stage Night：略放大卡片，便于远距离阅读曲名与 BPM
+      const raw = Math.floor((this.screenWidth - 380) / this.cols);
+      return Math.max(110, Math.min(200, raw));
     },
     focusAnchorId() {
       return `score-card-${this.focusedIndex}`;
@@ -220,6 +227,11 @@ export default {
     this.unbindKeys();
   },
   methods: {
+    shortTitle(item) {
+      const raw = (item && (item.title || item.id)) || '乐谱';
+      const name = String(raw).split('/').pop() || raw;
+      return name.length > 18 ? `${name.slice(0, 16)}…` : name;
+    },
     setScreenAlwaysOn() {
       // #ifdef APP-PLUS
       if (typeof plus !== 'undefined' && plus.device) {
@@ -546,16 +558,51 @@ export default {
 
 <style scoped>
 .page {
+  --sn-bg: #12151a;
+  --sn-bg-elevated: #1a1f27;
+  --sn-teal: #2f6f6a;
+  --sn-teal-soft: rgba(47, 111, 106, 0.35);
+  --sn-gold: #c9a227;
+  --sn-gold-soft: rgba(201, 162, 39, 0.28);
+  --sn-ink: #e8ebe8;
+  --sn-muted: #8b949e;
+  --sn-line: rgba(232, 235, 232, 0.08);
   min-height: 100vh;
-  padding: 14px 17px;
+  padding: 18px 22px;
   position: relative;
   overflow: hidden;
+  color: var(--sn-ink);
+  font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
 }
 .bg-layer {
   position: absolute;
   inset: 0;
   z-index: 0;
-  background: linear-gradient(135deg, #0b1018 0%, #101827 55%, #0a0f15 100%);
+  background:
+    radial-gradient(ellipse 80% 55% at 18% -10%, rgba(47, 111, 106, 0.28), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 92% 8%, rgba(201, 162, 39, 0.08), transparent 50%),
+    linear-gradient(165deg, #161a21 0%, var(--sn-bg) 42%, #0e1115 100%);
+}
+.spot-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 0%, rgba(18, 21, 26, 0.35) 100%),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 3px,
+      rgba(255, 255, 255, 0.012) 3px,
+      rgba(255, 255, 255, 0.012) 4px
+    );
+  opacity: 0.7;
+  animation: spot-breathe 8s ease-in-out infinite;
+}
+@keyframes spot-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 0.85; }
 }
 .header,
 .list,
@@ -565,84 +612,99 @@ export default {
   z-index: 2;
 }
 .header {
-  margin-bottom: 8px;
-  padding: 4px 4px 0;
+  margin-bottom: 14px;
+  padding: 2px 4px 0;
 }
 .status-row {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 .status-left,
 .status-right {
-  color: #b9aee6;
+  color: var(--sn-muted);
   font-size: 11px;
-  letter-spacing: 1px;
+  letter-spacing: 0.6px;
+  font-weight: 500;
 }
-.status-right { color: #a49acb; }
 .title-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  gap: 16px;
 }
-.title {
-  display: block;
-  font-size: 20px;
-  font-weight: 700;
-  color: #e7edf7;
-  letter-spacing: -1px;
+.brand-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
-.title-tag {
-  color: #c9d3e3;
-  font-size: 8px;
+.brand {
+  font-size: 28px;
   font-weight: 700;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  color: var(--sn-ink);
+  line-height: 1.1;
+  font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
+}
+.brand-sub {
+  font-size: 12px;
+  color: var(--sn-teal);
+  letter-spacing: 3px;
+  font-weight: 600;
+  text-transform: uppercase;
 }
 .sync-btn {
   margin-left: auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 16px;
-  background: linear-gradient(135deg, rgba(185, 174, 230, 0.2), rgba(185, 174, 230, 0.1));
-  border: 2px solid rgba(185, 174, 230, 0.3);
-  border-radius: 8px;
+  padding: 8px 18px;
+  background: var(--sn-teal-soft);
+  border: 1px solid rgba(47, 111, 106, 0.55);
+  border-radius: 6px;
   cursor: pointer;
   outline: none;
   box-sizing: border-box;
-  box-shadow: 0 2px 8px rgba(185, 174, 230, 0.15);
-  transition: all 0.3s ease;
+  transition: border-color 0.25s ease, background 0.25s ease, transform 0.25s ease;
 }
 .sync-btn-focused {
-  background: linear-gradient(135deg, rgba(241, 198, 77, 0.25), rgba(241, 198, 77, 0.15)) !important;
-  border-color: #f1c64d !important;
-  box-shadow: 0 4px 12px rgba(241, 198, 77, 0.3) !important;
+  background: var(--sn-gold-soft) !important;
+  border-color: var(--sn-gold) !important;
   transform: translateY(-1px);
 }
 .sync-text {
-  font-size: 12px;
-  color: #d4deeb;
+  font-size: 13px;
+  color: var(--sn-ink);
   font-weight: 600;
   letter-spacing: 1px;
 }
-.status-date-cn {
-  margin-left: 12px;
-  color: #9ca7bb;
-  font-size: 9px;
-  font-weight: 400;
-}
 .sync-progress {
   display: block;
-  font-size: 10px;
-  color: #42ef94;
-  margin-top: 6px;
-  letter-spacing: 0.5px;
+  font-size: 11px;
+  color: var(--sn-teal);
+  margin-top: 8px;
+  letter-spacing: 0.4px;
   font-weight: 500;
 }
-.empty { margin-top: 16px; color: #d8cbff; font-size: 15px; }
+.empty {
+  margin-top: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+}
+.empty-title {
+  font-size: 22px;
+  color: var(--sn-ink);
+  font-family: "Georgia", "Songti SC", serif;
+}
+.empty-desc {
+  font-size: 13px;
+  color: var(--sn-muted);
+  line-height: 1.5;
+}
 .list {
-  height: calc(100vh - 175px);
-  width: calc(100% - 340px);
+  height: calc(100vh - 150px);
+  width: calc(100% - 300px);
   border: none !important;
   outline: none !important;
   box-shadow: none !important;
@@ -657,27 +719,28 @@ export default {
 }
 .grid {
   display: grid;
-  gap: 6px;
+  gap: 14px 12px;
   justify-content: start;
   align-content: start;
+  padding-bottom: 24px;
 }
 .card {
-  border: 2px solid transparent;
-  border-radius: 10px;
-  padding: 3px;
-  background: rgba(18, 24, 34, 0.55);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 8px 6px 10px;
+  background: transparent;
   position: relative;
   box-sizing: border-box;
   outline: none;
-  box-shadow: none;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
 }
 .card.is-selected {
-  border-color: #f1c64d;
-  box-shadow: none;
+  border-color: var(--sn-gold);
+  background: rgba(201, 162, 39, 0.06);
+  transform: translateY(-2px);
 }
 .card:not(.is-selected) {
   border-color: transparent !important;
-  box-shadow: none !important;
 }
 .card:focus,
 .card:active,
@@ -685,46 +748,67 @@ export default {
   outline: none !important;
   box-shadow: none !important;
 }
-.card-title {
-  display: block;
-  font-size: 9px;
-  color: #b9aee6;
-  margin-bottom: 4px;
-  padding: 0 6px;
-  white-space: nowrap;
+.thumb-frame {
+  position: relative;
+  margin: 0 auto 8px;
+  border-radius: 3px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
+  background: var(--sn-bg-elevated);
+  border: 1px solid var(--sn-line);
 }
 .thumb {
-  border-radius: 7px;
-  background: #0f1115;
+  width: 100%;
+  height: 100%;
   display: block;
-  object-fit: cover;
+  object-fit: contain;
+  background: #0c0e12;
 }
 .index-tag {
   position: absolute;
   right: 6px;
   bottom: 6px;
-  min-width: 6px;
-  padding: 0 2px;
-  border-radius: 999px;
-  background: rgba(12, 11, 25, 0.75);
-  color: #d8cbff;
-  font-size: 3px;
+  min-width: 18px;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: rgba(18, 21, 26, 0.82);
+  color: var(--sn-ink);
+  font-size: 10px;
   line-height: 1.2;
   text-align: center;
+  letter-spacing: 0.3px;
+}
+.card-title {
+  display: block;
+  font-size: 12px;
+  color: var(--sn-ink);
+  margin-bottom: 3px;
+  padding: 0 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-weight: 600;
+}
+.card-meta {
+  display: block;
+  font-size: 10px;
+  color: var(--sn-muted);
+  padding: 0 2px;
+  letter-spacing: 0.3px;
+}
+.card.is-selected .card-meta {
+  color: var(--sn-gold);
 }
 .manage-block {
   position: fixed;
-  right: 42px;
-  bottom: 28px;
+  right: 36px;
+  bottom: 24px;
   z-index: 99;
   width: 240px;
-  border: 3px solid #93a4bc;
-  border-radius: 18px;
+  border: 1px solid rgba(47, 111, 106, 0.45);
+  border-radius: 8px;
   padding: 14px;
-  background: rgba(20, 25, 35, 0.86);
+  background: rgba(26, 31, 39, 0.92);
   transform: scale(0.28);
   transform-origin: right bottom;
   display: flex;
@@ -733,21 +817,22 @@ export default {
 }
 .manage-label {
   display: block;
-  font-size: 22px;
-  color: #d4deeb;
+  font-size: 20px;
+  color: var(--sn-ink);
   margin-bottom: 8px;
   text-align: center;
+  letter-spacing: 1px;
 }
 .qr {
   width: 211.2px;
   height: 211.2px;
   background: #fff;
-  border-radius: 10px;
+  border-radius: 6px;
 }
 .qr-hint {
   display: block;
-  color: #d4deeb;
-  font-size: 18px;
+  color: var(--sn-muted);
+  font-size: 16px;
   margin-top: 8px;
   text-align: center;
 }
