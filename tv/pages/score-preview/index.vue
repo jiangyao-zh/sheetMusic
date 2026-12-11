@@ -1129,7 +1129,6 @@ export default {
   .page { --sidebar-w: min(320px, 32vw); }
   .current-time { font-size: 40px; }
   .bpm-value { font-size: 44px; }
-  .beat-dot { width: 22px; height: 22px; }
   .left-section { padding: 14px 12px 14px 16px; }
   .right-section { padding: 22px 20px; }
   .open-panel-btn { flex-basis: 84px; }
@@ -1140,7 +1139,7 @@ export default {
   .sidebar-panel { padding: 14px 0; }
   .start-btn,
   .open-panel-btn { padding: 12px 10px; font-size: 15px; }
-  .beat-dot { width: 22px; height: 22px; gap: 12px; }
+  .beat-dots { gap: 14px; }
   .left-section { padding: 12px; }
 }
 </style>
