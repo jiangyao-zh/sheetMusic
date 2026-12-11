@@ -25,15 +25,18 @@
       <text class="empty-desc">请把乐谱放到 static/scores，或按同步拉取后台曲库。</text>
     </view>
 
-    <scroll-view
-      v-else
-      class="gallery"
-      scroll-x
-      :scroll-into-view="focusAnchorId"
-      :show-scrollbar="false"
-      :focusable="false"
-    >
-      <view class="gallery-track" :style="{ minWidth: galleryMinWidth + 'px' }">
+    <view v-else class="gallery">
+      <view
+        class="gallery-grid"
+        :style="{
+          gridTemplateColumns: `repeat(${cols}, ${cardWidth}px)`,
+          gridTemplateRows: `repeat(${rows}, ${cardSlotHeight}px)`,
+          columnGap: gapX + 'px',
+          rowGap: gapY + 'px',
+          width: gridWidth + 'px',
+          height: gridHeight + 'px'
+        }"
+      >
         <view
           v-for="(item, index) in displayImages"
           :key="item.id"
@@ -51,10 +54,10 @@
           <text class="frame-bpm">BPM {{ item.bpm || 80 }}</text>
         </view>
       </view>
-    </scroll-view>
+    </view>
 
     <view class="foot">
-      <text class="hint">左右选择 · 确认打开 · 上键同步</text>
+      <text class="hint">方向键选择 · 确认打开 · 首行上键同步</text>
       <text class="page-indicator">{{ focusedIndex + 1 }} / {{ displayImages.length || 0 }}</text>
     </view>
 
@@ -124,7 +127,6 @@ export default {
       orderIds: [],
       sessionId: 'default',
       eventSource: null,
-      cols: 1,
       now: Date.now(),
       clockTimer: null,
       screenWidth: 1920,
@@ -165,31 +167,71 @@ export default {
       );
       return sorted.concat(remain);
     },
-    // 方案 C：竖版画框；曲目少时放大，多时最多约 5 个同屏
-    gallerySlots() {
+    // 面向日常 8–12 份：一页网格看全，不滚动
+    cols() {
       const n = this.displayImages.length;
-      if (n <= 0) return 3;
-      return Math.min(5, Math.max(n, 2));
+      if (n <= 0) return 4;
+      if (n <= 3) return n;
+      if (n <= 6) return 3;
+      if (n <= 8) return 4;
+      return 4; // 9–12 → 4×3
+    },
+    rows() {
+      const n = this.displayImages.length;
+      if (!n) return 1;
+      return Math.ceil(n / this.cols);
+    },
+    gapX() {
+      return this.displayImages.length >= 9 ? 16 : 20;
+    },
+    gapY() {
+      return this.displayImages.length >= 9 ? 12 : 16;
+    },
+    captionH() {
+      return this.displayImages.length >= 9 ? 44 : 50;
+    },
+    layoutBox() {
+      const padX = 56;
+      const topH = 96;
+      const footH = 52;
+      const availW = Math.max(480, this.screenWidth - padX * 2);
+      const availH = Math.max(280, this.screenHeight - topH - footH);
+      const cols = this.cols;
+      const rows = this.rows;
+      const gapX = this.gapX;
+      const gapY = this.gapY;
+      const captionH = this.captionH;
+      const maxSlotW = Math.floor((availW - gapX * (cols - 1)) / cols);
+      const maxSlotH = Math.floor((availH - gapY * (rows - 1)) / rows);
+      // 画框略竖，但优先塞进一页
+      let frameW = maxSlotW;
+      let frameH = Math.max(72, maxSlotH - captionH);
+      const idealH = Math.round(frameW * 1.18);
+      if (idealH < frameH) frameH = idealH;
+      const idealW = Math.round(frameH / 1.18);
+      if (idealW < frameW) frameW = idealW;
+      return {
+        cardWidth: Math.max(110, frameW),
+        cardHeight: Math.max(72, frameH),
+        cardSlotHeight: Math.max(72, frameH) + captionH,
+        gridWidth: cols * Math.max(110, frameW) + gapX * (cols - 1),
+        gridHeight: rows * (Math.max(72, frameH) + captionH) + gapY * (rows - 1)
+      };
     },
     cardWidth() {
-      const pad = 120;
-      const gap = 28;
-      const slots = this.gallerySlots;
-      const raw = Math.floor((this.screenWidth - pad - gap * (slots - 1)) / slots);
-      // 曲目少时略加宽，仍保持竖框观感
-      const cap = this.displayImages.length <= 3 ? 260 : 220;
-      return Math.max(150, Math.min(cap, raw));
+      return this.layoutBox.cardWidth;
     },
     cardHeight() {
-      // 方案 C 竖版画框约 3:4
-      const byWidth = Math.round(this.cardWidth * 1.42);
-      const maxH = Math.max(240, Math.floor(this.screenHeight * 0.52));
-      return Math.min(byWidth, maxH);
+      return this.layoutBox.cardHeight;
     },
-    galleryMinWidth() {
-      const n = Math.max(1, this.displayImages.length);
-      const gap = 28;
-      return n * this.cardWidth + (n - 1) * gap + 80;
+    cardSlotHeight() {
+      return this.layoutBox.cardSlotHeight;
+    },
+    gridWidth() {
+      return this.layoutBox.gridWidth;
+    },
+    gridHeight() {
+      return this.layoutBox.gridHeight;
     },
     focusAnchorId() {
       return `score-card-${this.focusedIndex}`;
@@ -472,24 +514,30 @@ export default {
     },
     moveFocus(key) {
       const total = this.displayImages.length;
+      const cols = this.cols;
+      const rows = Math.max(1, this.rows);
+      const row = Math.floor(this.focusedIndex / cols);
+      const col = this.focusedIndex % cols;
 
-      // 画廊：上键进同步，下键回画框，左右切换曲目
-      if (key === 'up') {
+      if (key === 'up' && row === 0 && !this.syncBtnFocused) {
         this.syncBtnFocused = true;
         return;
       }
       if (this.syncBtnFocused) {
-        if (key === 'down' || key === 'left' || key === 'right') {
-          this.syncBtnFocused = false;
-        }
+        if (key === 'down') this.syncBtnFocused = false;
         return;
       }
       if (!total) return;
-      if (key === 'left') {
-        this.focusedIndex = Math.max(0, this.focusedIndex - 1);
-      } else if (key === 'right') {
-        this.focusedIndex = Math.min(total - 1, this.focusedIndex + 1);
-      }
+
+      let nextRow = row;
+      let nextCol = col;
+      if (key === 'left') nextCol = Math.max(0, col - 1);
+      if (key === 'right') nextCol = Math.min(cols - 1, col + 1);
+      if (key === 'up') nextRow = Math.max(0, row - 1);
+      if (key === 'down') nextRow = Math.min(rows - 1, row + 1);
+      let next = nextRow * cols + nextCol;
+      if (next >= total) next = total - 1;
+      this.focusedIndex = Math.max(0, next);
     },
     openFocused() {
       const item = this.displayImages[this.focusedIndex];
@@ -623,7 +671,7 @@ export default {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
-  padding: 28px 40px 8px;
+  padding: 18px 40px 4px;
   box-sizing: border-box;
 }
 .top-label {
@@ -640,7 +688,7 @@ export default {
   text-align: center;
 }
 .brand {
-  font-size: 48px;
+  font-size: 40px;
   font-weight: 700;
   letter-spacing: 0.5px;
   color: var(--sn-gold);
@@ -648,14 +696,14 @@ export default {
   font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
 }
 .brand-rule {
-  width: 120px;
+  width: 100px;
   height: 2px;
-  margin-top: 10px;
+  margin-top: 6px;
   background: linear-gradient(90deg, transparent, var(--sn-gold), transparent);
 }
 .brand-sub {
-  margin-top: 10px;
-  font-size: 15px;
+  margin-top: 6px;
+  font-size: 14px;
   color: var(--sn-muted);
   letter-spacing: 1.5px;
 }
@@ -722,52 +770,40 @@ export default {
   width: 100%;
   display: flex;
   align-items: center;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  -webkit-tap-highlight-color: transparent;
-  white-space: nowrap;
-}
-.gallery:focus,
-.gallery:focus-visible,
-.gallery:active {
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-.gallery-track {
-  display: inline-flex;
-  align-items: flex-end;
   justify-content: center;
-  gap: 28px;
-  padding: 24px 60px 12px;
+  padding: 4px 56px 0;
   box-sizing: border-box;
+}
+.gallery-grid {
+  display: grid;
+  justify-content: center;
+  align-content: center;
+  column-gap: 20px;
+  row-gap: 16px;
   margin: 0 auto;
 }
 .frame-card {
-  flex: 0 0 auto;
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   align-items: center;
-  white-space: normal;
-  vertical-align: bottom;
+  box-sizing: border-box;
 }
 .frame {
   width: 100%;
   border-radius: 4px;
-  padding: 10px;
+  padding: 7px;
   box-sizing: border-box;
   background: #1a1f27;
-  border: 3px solid rgba(232, 235, 232, 0.12);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  border: 2px solid rgba(232, 235, 232, 0.12);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 .frame-card.is-selected .frame {
   border-color: var(--sn-gold);
   box-shadow:
-    0 0 0 4px var(--sn-gold-soft),
-    0 22px 48px rgba(0, 0, 0, 0.42);
-  transform: translateY(-8px);
+    0 0 0 3px var(--sn-gold-soft),
+    0 16px 36px rgba(0, 0, 0, 0.4);
+  transform: translateY(-4px);
 }
 .mat {
   width: 100%;
@@ -785,9 +821,9 @@ export default {
 }
 .frame-title {
   display: block;
-  margin-top: 16px;
+  margin-top: 8px;
   max-width: 100%;
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 700;
   color: #fff;
   text-align: center;
@@ -795,15 +831,17 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: "Georgia", "Songti SC", "Noto Serif SC", serif;
+  line-height: 1.2;
 }
 .frame-bpm {
   display: block;
-  margin-top: 6px;
-  font-size: 15px;
-  letter-spacing: 1px;
+  margin-top: 3px;
+  font-size: 12px;
+  letter-spacing: 0.8px;
   color: var(--sn-gold);
   text-align: center;
   font-weight: 600;
+  line-height: 1.2;
 }
 .frame-card:not(.is-selected) .frame-bpm {
   color: rgba(201, 162, 39, 0.55);
