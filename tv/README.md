@@ -44,7 +44,7 @@ npm run control:server
 - `GET /events` + `POST /action`：SSE 管理通道（H5）
 
 ### 打包注意
-静态资源在 `static/gif/`（`xrk.png` / `jiepai.png`）和 `static/freesound.mp3`，属于 uni-app `static` 目录，发行 App 时会一并打入。
+静态资源在 `static/freesound.mp3`（节拍音效），属于 uni-app `static` 目录，发行 App 时会一并打入。
 
 打包前建议：
 

@@ -1,5 +1,8 @@
 <template>
   <view class="page">
+    <view class="bg-layer"></view>
+    <view class="spot-layer"></view>
+
     <view class="left-section">
       <view class="score-wrap">
         <view v-if="!currentImage" class="empty">未找到图片。</view>
@@ -13,30 +16,39 @@
     </view>
 
     <view class="right-section">
+      <view class="sidebar-fest-mini">
+        <text class="mini-lunar">农历 {{ lunarText }}</text>
+        <text v-if="holidayText" class="mini-holiday" :class="{ intl: holidaySource === 'international' }">{{ holidayText }}</text>
+        <text v-else class="mini-holiday muted">今日无节</text>
+      </view>
+
       <view class="sidebar-panel time-info-block">
-        <view class="time-text-col">
-          <text class="current-time">{{ currentTimeWithSeconds }}</text>
-          <text class="current-date-cn">{{ chineseDateText }}</text>
-        </view>
-        <image
-          class="time-mascot"
-          src="/static/gif/xrk.png"
-          mode="aspectFit"
-        />
+        <text class="section-label">TIME</text>
+        <text class="current-time">{{ currentTimeShort }}</text>
+        <text class="current-date-cn">{{ chineseDateText }}</text>
       </view>
 
       <view class="sidebar-panel info-block">
-        <view class="info-header-row">
-          <text class="title">乐谱详情</text>
-          <text class="page-info">第 {{ pageIndex + 1 }} / {{ totalPages }} 页</text>
-        </view>
-        <text class="sheet-title">{{ currentTitle }}</text>
+        <text class="section-label">SHEET</text>
+        <text class="sheet-title">{{ displayTitle }}</text>
+        <text class="page-info">{{ displaySubtitle }} · {{ pageMetaLine }}</text>
       </view>
 
       <view class="sidebar-panel metro-block">
         <view class="metro-header">
-          <text class="metro-title">节拍器</text>
+          <text class="section-label">METRONOME</text>
           <text class="metro-status" :class="{ running: enabled }">{{ enabled ? '运行中' : '已停止' }}</text>
+        </view>
+
+        <view class="metro-bpm-row">
+          <view class="metro-icon">♩</view>
+          <text class="bpm-value">{{ bpm }}</text>
+          <text class="bpm-unit">BPM</text>
+        </view>
+
+        <view class="metro-sig-row">
+          <text class="sig-value">{{ beatsPerBar }}/{{ beatDenominator }}</text>
+          <text class="sig-label">TIME SIGNATURE</text>
         </view>
 
         <view class="beat-display">
@@ -45,36 +57,29 @@
               v-for="n in beatsPerBar"
               :key="'beat-' + n"
               class="beat-dot"
-            >
-              <!-- 默认 #244550；当前拍位显示 jiepai.png，尺寸与纯色圆一致 -->
-              <image
-                v-if="enabled && currentBeat === n"
-                class="beat-dot-img"
-                src="/static/gif/jiepai.png"
-                mode="aspectFill"
-              />
-            </view>
+              :class="{ active: enabled && currentBeat === n }"
+            />
           </view>
+          <text class="beat-caption">第 {{ currentBeatLabel }} 拍</text>
         </view>
 
-        <view class="metro-info">
-          <view class="info-row">
-            <text class="info-label">BPM</text>
-            <text class="info-value bpm-value">{{ bpm }}</text>
-          </view>
-          <view class="info-row">
-            <text class="info-label">拍号</text>
-            <text class="info-value">{{ beatsPerBar }}/{{ beatDenominator }}</text>
-          </view>
-          <view class="info-row">
-            <text class="info-label">当前</text>
-            <text class="info-value">第 {{ currentBeatLabel }} 拍</text>
-          </view>
+        <view class="metro-actions">
+          <button
+            class="start-btn"
+            :class="{ running: enabled }"
+            size="mini"
+            @click="toggleMetronome"
+          >
+            {{ enabled ? '停止' : '开始' }}
+          </button>
+          <button
+            class="open-panel-btn"
+            size="mini"
+            @click="togglePanelByMouse"
+          >
+            {{ panelVisible ? '关闭' : '设置' }}
+          </button>
         </view>
-
-        <button v-if="isBrowser" class="open-panel-btn" size="mini" @click="togglePanelByMouse">
-          {{ panelVisible ? '关闭设置' : '打开设置' }}
-        </button>
       </view>
     </view>
 
@@ -103,6 +108,7 @@ import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
+import { getCalendarExtra } from '@/src/utils/calendarCn';
 import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import MetronomePanel from '@/components/MetronomePanel.vue';
 
@@ -174,24 +180,46 @@ export default {
     };
   },
   computed: {
-    isBrowser() {
-      return typeof window !== 'undefined' && typeof document !== 'undefined';
-    },
     totalPages() { return this.images.length; },
     currentTitle() {
       const item = this.images[this.pageIndex];
       if (!item) return '乐谱预览';
       return item.title || '乐谱预览';
     },
+    displayTitle() {
+      const raw = this.currentTitle || '乐谱详情';
+      const name = String(raw).split('/').pop() || raw;
+      return name;
+    },
+    displaySubtitle() {
+      return `第 ${this.pageIndex + 1} / ${this.totalPages || 1} 页`;
+    },
+    pageMetaLine() {
+      return `${this.bpm} BPM · ${this.beatsPerBar}/${this.beatDenominator}`;
+    },
+    calendarExtra() {
+      return getCalendarExtra(this.now);
+    },
+    lunarText() {
+      return this.calendarExtra.lunarText || '';
+    },
+    holidayText() {
+      return this.calendarExtra.holidayText || '';
+    },
+    holidaySource() {
+      return this.calendarExtra.holidaySource || '';
+    },
     currentBeatLabel() {
       return this.currentBeat > 0 ? this.currentBeat : 1;
     },
-    currentTimeWithSeconds() {
+    currentTimeShort() {
       const date = new Date(this.now);
-      const h = String(date.getHours()).padStart(2, '0');
+      let h = date.getHours();
       const m = String(date.getMinutes()).padStart(2, '0');
-      const s = String(date.getSeconds()).padStart(2, '0');
-      return `${h}:${m}:${s}`;
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12;
+      if (h === 0) h = 12;
+      return `${h}:${m} ${ampm}`;
     },
     chineseDateText() {
       const date = new Date(this.now);
@@ -747,319 +775,361 @@ export default {
 
 <style scoped>
 .page {
+  --sn-bg: #12151a;
+  --sn-bg-elevated: #1a1f27;
+  --sn-teal: #2f6f6a;
+  --sn-gold: #c9a227;
+  --sn-ink: #f2f4f2;
+  --sn-muted: #8b949e;
+  --sn-line: rgba(232, 235, 232, 0.12);
+  --sidebar-w: min(420px, 30vw);
   min-height: 100vh;
   height: 100vh;
   overflow: hidden;
   display: flex;
   flex-direction: row;
-  background: #0f1115;
+  background: var(--sn-bg);
   position: relative;
+  color: var(--sn-ink);
+  font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
 }
-
+.bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 60% 45% at 28% -8%, rgba(47, 111, 106, 0.24), transparent 55%),
+    linear-gradient(165deg, #161a21 0%, var(--sn-bg) 45%, #0e1115 100%);
+}
+.spot-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 3px,
+    rgba(255, 255, 255, 0.01) 3px,
+    rgba(255, 255, 255, 0.01) 4px
+  );
+  animation: spot-breathe 8s ease-in-out infinite;
+}
+@keyframes spot-breathe {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.85; }
+}
+.left-section,
+.right-section {
+  position: relative;
+  z-index: 1;
+}
 .left-section {
   flex: 1;
   min-width: 0;
   height: 100vh;
-  padding: 8px;
+  padding: 20px 18px 20px 24px;
   display: flex;
+  flex-direction: column;
   box-sizing: border-box;
 }
-
 .right-section {
-  --sidebar-pad-y: 10px;
-  --sidebar-gap: 10px;
-  flex: 0 0 256px;
-  width: 256px;
-  max-width: 256px;
+  flex: 0 0 var(--sidebar-w);
+  width: var(--sidebar-w);
+  max-width: var(--sidebar-w);
   height: 100vh;
-  padding: var(--sidebar-pad-y) 8px var(--sidebar-pad-y) 0;
+  padding: 28px 28px 28px 30px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   overflow: hidden;
   box-sizing: border-box;
+  border-left: 1px solid var(--sn-line);
   outline: none !important;
-  border: none !important;
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
 }
-
+.sidebar-fest-mini {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: 10px;
+  text-align: right;
+}
+.mini-lunar {
+  font-size: 15px;
+  color: var(--sn-ink);
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+.mini-holiday {
+  font-size: 14px;
+  color: var(--sn-gold);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.mini-holiday.intl {
+  color: rgba(47, 111, 106, 0.95);
+}
+.mini-holiday.muted {
+  color: var(--sn-muted);
+  font-weight: 500;
+}
 .sidebar-panel {
   flex: 0 0 auto;
   min-width: 0;
   box-sizing: border-box;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--sn-line);
+  background: transparent;
 }
-
-/* 真机 WebView 可能不支持 flex gap，用相邻外边距保证间距统一 */
-.sidebar-panel + .sidebar-panel {
-  margin-top: var(--sidebar-gap);
-}
-
-/* 节拍器：固定内容高度，不吸收剩余视口（高分辨率底部留空） */
 .metro-block {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+  border-bottom: none;
+  display: flex;
+  flex-direction: column;
 }
-
+.section-label {
+  display: block;
+  font-size: 13px;
+  letter-spacing: 2.5px;
+  color: var(--sn-muted);
+  font-weight: 700;
+  margin-bottom: 12px;
+}
 .score-wrap {
   flex: 1;
   min-width: 0;
-  border-radius: 10px;
-  background: #141a23;
-  padding: 8px;
+  min-height: 0;
+  border-radius: 14px;
+  background: var(--sn-bg-elevated);
+  padding: 14px;
   display: flex;
+  border: 1px solid var(--sn-line);
 }
-
 .canvas {
   flex: 1;
   border-radius: 8px;
-  background: #f1f4f8;
+  background: #f4f1ea;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
 }
-
 .score-image {
   width: 100%;
   height: 100%;
   display: block;
   background: #fff;
 }
-
 .empty {
-  color: #b7c0d0;
+  color: var(--sn-muted);
   margin-top: 50px;
   text-align: center;
+  width: 100%;
+  font-size: 20px;
 }
-
 .img-error {
   margin: 11px;
   padding: 8px;
   border-radius: 6px;
   background: #3b1212;
 }
-
 .img-error text {
   color: #ffc8c8;
-  font-size: 9px;
+  font-size: 12px;
 }
-
-/* 时间模块：高度约为原先的 1.5 倍 */
 .time-info-block {
-  background: linear-gradient(135deg, rgba(20, 26, 35, 0.9), rgba(20, 26, 35, 0.7));
-  border-radius: 8px;
-  min-height: 72px;
-  padding: 12px 10px;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid rgba(185, 174, 230, 0.2);
-  box-sizing: border-box;
+  padding-top: 10px;
 }
-
-.time-text-col {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-}
-
 .current-time {
-  font-size: 24px;
+  display: block;
+  font-size: 48px;
   font-weight: 700;
-  color: #f1c64d;
+  color: #fff;
   letter-spacing: 0.5px;
   text-align: left;
-  line-height: 1.1;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
 }
-
 .current-date-cn {
-  font-size: 13px;
-  color: #b8c6dc;
+  display: block;
+  margin-top: 10px;
+  font-size: 18px;
+  color: var(--sn-muted);
   text-align: left;
   line-height: 1.2;
 }
-
-.time-mascot {
-  width: 50px;
-  height: 50px;
-  flex-shrink: 0;
-}
-
-.info-block {
-  background: #141a23;
-  border-radius: 8px;
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.info-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #f5f7fa;
-  flex-shrink: 0;
-}
-
 .sheet-title {
-  color: #e8eef7;
-  font-size: 11px;
-  font-weight: 600;
+  display: block;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 700;
   line-height: 1.35;
-  word-break: break-all;
+  word-break: break-word;
 }
-
 .page-info {
-  color: #b8c6dc;
-  font-size: 9px;
-  flex-shrink: 0;
-  white-space: nowrap;
+  display: block;
+  margin-top: 10px;
+  color: var(--sn-muted);
+  font-size: 16px;
 }
-
-/* 节拍器内部约按 2/3 比例收紧 */
-.metro-block {
-  background: #141a23;
-  border-radius: 8px;
-  padding: 5px 7px;
-  display: flex;
-  flex-direction: column;
-}
-
 .metro-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
+}
+.metro-header .section-label {
+  margin-bottom: 0;
+}
+.metro-status {
+  color: var(--sn-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.metro-status.running {
+  color: var(--sn-gold);
+}
+.metro-bpm-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0 14px;
+}
+.metro-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(242, 244, 242, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: #fff;
   flex-shrink: 0;
 }
-
-.metro-title {
-  color: #f5f7fa;
-  font-size: 11px;
+.bpm-value {
+  font-size: 52px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.bpm-unit {
+  font-size: 16px;
+  color: var(--sn-muted);
+  letter-spacing: 1.5px;
+  font-weight: 700;
+  align-self: flex-end;
+  margin-bottom: 8px;
+}
+.metro-sig-row {
+  margin-bottom: 14px;
+}
+.sig-value {
+  display: block;
+  font-size: 30px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.1;
+}
+.sig-label {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: var(--sn-muted);
   font-weight: 700;
 }
-
-.metro-status {
-  color: #97a3b6;
-  font-size: 9px;
-}
-
-.metro-status.running {
-  color: #42ef94;
-}
-
 .beat-display {
-  background: #0f141c;
-  border-radius: 6px;
-  padding: 6px 8px;
-  margin-bottom: 5px;
+  margin-bottom: 20px;
   flex-shrink: 0;
 }
-
-/* 点数 = 拍号分子；当前拍显示 jiepai.png，其余默认 #244550 */
 .beat-dots {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
+  gap: 16px;
 }
-
 .beat-dot {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  max-width: 28px;
-  max-height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: #244550;
-  overflow: hidden;
-  flex: 0 0 28px;
+  border: 2px solid rgba(232, 235, 232, 0.55);
+  background: transparent;
   box-sizing: border-box;
-  position: relative;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
 }
-
-.beat-dot-img {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 28px;
-  height: 28px;
+.beat-dot.active {
+  background: var(--sn-gold);
+  border-color: var(--sn-gold);
+  transform: scale(1.08);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.28);
+}
+.beat-caption {
   display: block;
-  border-radius: 50%;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--sn-muted);
+  letter-spacing: 0.4px;
 }
-
-.metro-info {
+.metro-actions {
+  margin-top: auto;
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.start-btn {
   flex: 1 1 auto;
-  min-height: 0;
-}
-
-.info-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex: 1 1 0;
-  min-height: 18px;
-  max-height: 36px;
-  padding: 2px 7px;
-  background: rgba(45, 52, 66, 0.3);
-  border-radius: 5px;
-}
-
-.info-row + .info-row {
-  margin-top: 5px;
-}
-
-.info-label {
-  color: #97a3b6;
-  font-size: 10px;
-}
-
-.info-value {
-  color: #f5f7fa;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.bpm-value {
-  color: #b9aee6;
-}
-
-.open-panel-btn {
-  margin-top: 4px;
-  background: #3b85ff;
-  color: #fff;
+  min-width: 0;
+  margin: 0;
+  background: var(--sn-teal) !important;
+  color: #fff !important;
   border: none;
-  font-size: 11px;
-  line-height: 1.4;
-  padding: 6px 12px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  line-height: 1.3;
+  padding: 16px 12px;
   height: auto;
-  border-radius: 6px;
+  border-radius: 10px;
 }
-
+.start-btn.running {
+  background: rgba(201, 162, 39, 0.9) !important;
+  color: #12151a !important;
+}
+.open-panel-btn {
+  flex: 0 0 96px;
+  margin: 0;
+  background: transparent !important;
+  color: var(--sn-ink) !important;
+  border: 1.5px solid rgba(47, 111, 106, 0.65) !important;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 16px 10px;
+  height: auto;
+  border-radius: 10px;
+}
+@media screen and (max-width: 1100px) {
+  .page { --sidebar-w: min(320px, 32vw); }
+  .current-time { font-size: 40px; }
+  .bpm-value { font-size: 44px; }
+  .left-section { padding: 14px 12px 14px 16px; }
+  .right-section { padding: 22px 20px; }
+  .open-panel-btn { flex-basis: 84px; }
+}
 @media screen and (max-height: 720px) {
-  .right-section {
-    --sidebar-pad-y: 8px;
-    padding: var(--sidebar-pad-y) 6px var(--sidebar-pad-y) 0;
-  }
-
-  .info-block {
-    padding: 5px 7px;
-  }
+  .current-time { font-size: 36px; }
+  .bpm-value { font-size: 40px; }
+  .sidebar-panel { padding: 14px 0; }
+  .start-btn,
+  .open-panel-btn { padding: 12px 10px; font-size: 15px; }
+  .beat-dots { gap: 14px; }
+  .left-section { padding: 12px; }
 }
 </style>
