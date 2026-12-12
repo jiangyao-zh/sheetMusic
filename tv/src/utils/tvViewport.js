@@ -14,18 +14,20 @@ export function readTvViewport(fallback) {
     height = fromWindow.height;
   }
 
-  try {
-    if (typeof uni !== 'undefined' && uni.getSystemInfoSync) {
-      const info = uni.getSystemInfoSync();
-      const w = Number(info && (info.windowWidth || info.screenWidth)) || 0;
-      const h = Number(info && (info.windowHeight || info.screenHeight)) || 0;
-      if (w > 0 && h > 0) {
-        width = fromWindow ? Math.min(fromWindow.width, w) : w;
-        height = fromWindow ? Math.min(fromWindow.height, h) : h;
+  if (!fromWindow) {
+    try {
+      if (typeof uni !== 'undefined' && uni.getSystemInfoSync) {
+        const info = uni.getSystemInfoSync();
+        const w = Number(info && (info.windowWidth || info.screenWidth)) || 0;
+        const h = Number(info && (info.windowHeight || info.screenHeight)) || 0;
+        if (w > 0 && h > 0) {
+          width = w;
+          height = h;
+        }
       }
+    } catch (e) {
+      // 读不到系统尺寸时沿用默认值
     }
-  } catch (e) {
-    // 读不到系统尺寸时沿用窗口或默认值
   }
 
   const safeX = Math.round(Math.max(56, Math.min(160, width * 0.055)));
