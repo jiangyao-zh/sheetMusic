@@ -47,6 +47,8 @@ vendor/
 # 构建输出
 dist/
 build/
+.gradle/
+local.properties
 *.exe
 *.test
 *.out
