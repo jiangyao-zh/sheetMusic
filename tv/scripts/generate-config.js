@@ -28,7 +28,14 @@ function parseEnvFile(filePath) {
 
     const [key, ...valueParts] = line.split('=');
     if (key && valueParts.length > 0) {
-      env[key.trim()] = valueParts.join('=').trim();
+      let value = valueParts.join('=').trim();
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
+        value = value.slice(1, -1);
+      }
+      env[key.trim()] = value;
     }
   });
 
