@@ -38,9 +38,11 @@ export const API_ENDPOINTS = {
 ### 2. 乐谱 API 工具类
 **文件路径**: `/tv/src/api/sheetApi.js`
 
-提供三个核心方法：
+提供核心方法：
 - `fetchSheetList()`: 从远程获取乐谱列表
 - `getMergedSheetList(localSheets)`: 合并远程和本地乐谱列表
+- `refreshMetronomeSettings(localSheets)`: 只刷新节拍字段
+- `updateSheetMetronome(sheetId, settings)`: 将节拍写回后台
 
 ## 修改的文件
 

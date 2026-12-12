@@ -147,6 +147,41 @@ func (h *Handler) RenameSheet(c *gin.Context) {
 	c.JSON(http.StatusOK, Response{Code: 200, Msg: "success"})
 }
 
+func (h *Handler) UpdateMetronome(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, Response{Code: 400, Msg: "invalid id"})
+		return
+	}
+
+	var req UpdateMetronomeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Response{Code: 400, Msg: "invalid parameters"})
+		return
+	}
+	if req.BPM == nil || req.BeatNumerator == nil || req.BeatDenominator == nil {
+		c.JSON(http.StatusBadRequest, Response{Code: 400, Msg: "invalid parameters"})
+		return
+	}
+
+	if err := h.svc.UpdateMetronome(id, *req.BPM, *req.BeatNumerator, *req.BeatDenominator); err != nil {
+		status := http.StatusInternalServerError
+		code := 500
+		if err.Error() == "sheet not found" {
+			status = http.StatusNotFound
+			code = 404
+		} else if err.Error() == "bpm out of range" ||
+			err.Error() == "beat numerator out of range" ||
+			err.Error() == "beat denominator out of range" {
+			status = http.StatusBadRequest
+			code = 400
+		}
+		c.JSON(status, Response{Code: code, Msg: err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, Response{Code: 200, Msg: "success"})
+}
+
 func (h *Handler) DeleteSheet(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {

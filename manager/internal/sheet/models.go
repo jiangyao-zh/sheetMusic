@@ -48,6 +48,12 @@ type UpdateSheetRequest struct {
 	BeatDenominator *int   `json:"beat_denominator" binding:"required,gte=1,lte=16"`
 }
 
+type UpdateMetronomeRequest struct {
+	BPM             *int `json:"bpm" binding:"required,gte=20,lte=300"`
+	BeatNumerator   *int `json:"beat_numerator" binding:"required,gte=1,lte=16"`
+	BeatDenominator *int `json:"beat_denominator" binding:"required,gte=1,lte=16"`
+}
+
 type SheetExternal struct {
 	ID              int       `json:"id"`
 	Title           string    `json:"title"`
@@ -56,4 +62,5 @@ type SheetExternal struct {
 	BeatNumerator   int       `json:"beatNumerator"`
 	BeatDenominator int       `json:"beatDenominator"`
 	UploadTime      time.Time `json:"uploadTime"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }

@@ -88,6 +88,16 @@ func (m *MockRepository) UpdateSheet(id int, title string, bpm int, beatNumerato
 	return errors.New("not found")
 }
 
+func (m *MockRepository) UpdateSheetMetronome(id int, bpm int, beatNumerator int, beatDenominator int) error {
+	if s, ok := m.Sheets[id]; ok {
+		s.BPM = bpm
+		s.BeatNumerator = beatNumerator
+		s.BeatDenominator = beatDenominator
+		return nil
+	}
+	return errors.New("not found")
+}
+
 func (m *MockRepository) DeleteSheet(id int) error {
 	if s, ok := m.Sheets[id]; ok {
 		delete(m.SheetTitle, s.Title)

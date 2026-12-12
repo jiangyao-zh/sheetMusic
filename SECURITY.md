@@ -54,6 +54,7 @@ npm run config:generate
 | 配置项 | 说明 | 安全要求 |
 |--------|------|----------|
 | `TV_API_HOST` | TV 端 API 地址 | 填写实际服务器地址 |
+| `TV_DEVICE_SECRET` | TV 写回节拍的设备密钥 | 使用随机字符串，TV 与后台保持一致 |
 | `DATABASE_DSN` | 数据库连接串 | 包含用户名和密码，必须保密 |
 | `JWT_SECRET` | JWT 签名密钥 | 使用随机字符串，至少 32 位 |
 

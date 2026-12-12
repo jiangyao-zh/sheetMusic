@@ -28,6 +28,7 @@ type Service interface {
 	ListSheets(keyword string) ([]*Sheet, error)
 	UpdateSortOrder(id int, order int) error
 	UpdateSheet(id int, title string, bpm int, beatNumerator int, beatDenominator int) error
+	UpdateMetronome(id int, bpm int, beatNumerator int, beatDenominator int) error
 	DeleteSheet(id int) error
 	ListExternal() ([]SheetExternal, error)
 }
@@ -177,6 +178,29 @@ func (s *serviceImpl) UpdateSheet(id int, title string, bpm int, beatNumerator i
 	return s.repo.UpdateSheet(id, title, bpm, beatNumerator, beatDenominator)
 }
 
+func (s *serviceImpl) UpdateMetronome(id int, bpm int, beatNumerator int, beatDenominator int) error {
+	current, err := s.repo.GetSheetByID(id)
+	if err != nil {
+		if err.Error() == "not found" || strings.Contains(err.Error(), "record not found") {
+			return errors.New("sheet not found")
+		}
+		return err
+	}
+	if current == nil {
+		return errors.New("sheet not found")
+	}
+	if bpm < 20 || bpm > 300 {
+		return errors.New("bpm out of range")
+	}
+	if beatNumerator < 1 || beatNumerator > 16 {
+		return errors.New("beat numerator out of range")
+	}
+	if beatDenominator < 1 || beatDenominator > 16 {
+		return errors.New("beat denominator out of range")
+	}
+	return s.repo.UpdateSheetMetronome(id, bpm, beatNumerator, beatDenominator)
+}
+
 func (s *serviceImpl) DeleteSheet(id int) error {
 	sheet, err := s.repo.GetSheetByID(id)
 	if err != nil {
@@ -213,6 +237,7 @@ func (s *serviceImpl) ListExternal() ([]SheetExternal, error) {
 			BeatNumerator:   sheet.BeatNumerator,
 			BeatDenominator: sheet.BeatDenominator,
 			UploadTime:      sheet.CreatedAt,
+			UpdatedAt:       sheet.UpdatedAt,
 		})
 	}
 	return res, nil

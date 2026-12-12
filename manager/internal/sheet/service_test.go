@@ -98,3 +98,30 @@ func TestService_SheetOperations(t *testing.T) {
 	assert.Equal(t, 4, extSheets[0].BeatDenominator)
 	assert.Equal(t, "/test2.jpg", extSheets[0].ThumbUrl)
 }
+
+func TestService_UpdateMetronome(t *testing.T) {
+	repo := NewMockRepository()
+	svc := NewService(repo)
+	repo.CreateSheet(&Sheet{
+		Title:           "metro",
+		FilePath:        "/metro.jpg",
+		ThumbPath:       "/metro.jpg",
+		BPM:             80,
+		BeatNumerator:   4,
+		BeatDenominator: 4,
+		UploadUserID:    1,
+	})
+
+	err := svc.UpdateMetronome(1, 112, 3, 8)
+	assert.NoError(t, err)
+	assert.Equal(t, 112, repo.Sheets[1].BPM)
+	assert.Equal(t, 3, repo.Sheets[1].BeatNumerator)
+	assert.Equal(t, 8, repo.Sheets[1].BeatDenominator)
+	assert.Equal(t, "metro", repo.Sheets[1].Title)
+
+	err = svc.UpdateMetronome(1, 10, 4, 4)
+	assert.Error(t, err)
+
+	err = svc.UpdateMetronome(99, 90, 4, 4)
+	assert.Error(t, err)
+}
