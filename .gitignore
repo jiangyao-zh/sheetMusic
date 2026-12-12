@@ -27,7 +27,6 @@ manager/nohup.out
 *.aab
 
 # 本地 Python 虚拟环境
-.venv-music21/
 .venv/
 
 # 系统文件

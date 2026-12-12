@@ -244,7 +244,3 @@ export function getCalendarExtra(input) {
     holidaySource: ''
   };
 }
-
-export function formatLunarLine(input) {
-  return getCalendarExtra(input).lunarText;
-}

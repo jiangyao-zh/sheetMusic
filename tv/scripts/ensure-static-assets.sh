@@ -4,8 +4,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 required=(
-  "static/gif/xrk.png"
-  "static/gif/jiepai.png"
   "static/freesound.mp3"
 )
 

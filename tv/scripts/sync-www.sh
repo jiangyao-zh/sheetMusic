@@ -27,9 +27,8 @@ if [[ -z "$SRC" ]]; then
   exit 1
 fi
 
-mkdir -p "$SRC/static/gif"
-cp -a "$ROOT/static/gif/." "$SRC/static/gif/"
+mkdir -p "$SRC/static"
 cp -a "$ROOT/static/freesound.mp3" "$SRC/static/freesound.mp3"
 
 echo "已同步静态资源 → $SRC/static"
-ls -la "$SRC/static/gif"
+ls -la "$SRC/static/freesound.mp3"

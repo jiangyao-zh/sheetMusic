@@ -241,15 +241,6 @@ export default {
       const day = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][date.getDay()];
       return `${h}:${m} ${day}`;
     },
-    chineseDate() {
-      const date = new Date(this.now);
-      const months = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
-      const days = ['日', '一', '二', '三', '四', '五', '六'];
-      const month = months[date.getMonth()];
-      const day = date.getDate();
-      const weekday = days[date.getDay()];
-      return `${month}月${day}日 星期${weekday}`;
-    },
     syncStatusText() {
       if (this.isSyncing) return '同步中...';
       return '同步';

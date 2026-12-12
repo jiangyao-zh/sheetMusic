@@ -180,9 +180,6 @@ export default {
     };
   },
   computed: {
-    isBrowser() {
-      return typeof window !== 'undefined' && typeof document !== 'undefined';
-    },
     totalPages() { return this.images.length; },
     currentTitle() {
       const item = this.images[this.pageIndex];
@@ -214,13 +211,6 @@ export default {
     },
     currentBeatLabel() {
       return this.currentBeat > 0 ? this.currentBeat : 1;
-    },
-    currentTimeWithSeconds() {
-      const date = new Date(this.now);
-      const h = String(date.getHours()).padStart(2, '0');
-      const m = String(date.getMinutes()).padStart(2, '0');
-      const s = String(date.getSeconds()).padStart(2, '0');
-      return `${h}:${m}:${s}`;
     },
     currentTimeShort() {
       const date = new Date(this.now);

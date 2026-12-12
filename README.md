@@ -10,7 +10,6 @@
 ### 项目结构
 - 后台服务与管理端：`manager`
 - TV 端应用：`tv`
-- 乐谱识别试验脚本：`scripts`
 - 后台文档：`manager/README.md`
 - TV 文档：`tv/README.md`
 
@@ -36,7 +35,6 @@ You can upload sheet images, reorder them, set BPM, and sync data to TV.
 ### Project Structure
 - Backend & Web manager: `manager`
 - TV client app: `tv`
-- Sheet recognition scripts: `scripts`
 - Backend docs: `manager/README.md`
 - TV docs: `tv/README.md`
 
