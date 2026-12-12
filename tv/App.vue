@@ -32,6 +32,9 @@ export default {
 
 <style>
 page {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   background: #12151a;
   color: #e8ebe8;
   font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;

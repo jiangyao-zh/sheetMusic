@@ -56,13 +56,13 @@ export default {
   left: 50%;
   top: 50%;
   width: 560px;
-  max-width: 92vw;
-  max-height: 88vh;
+  max-width: calc(100vw - 112px);
+  max-height: calc(100vh - 96px);
   overflow: auto;
   border-radius: 10px;
   background: rgba(26, 31, 39, 0.96);
   border: 1px solid rgba(47, 111, 106, 0.45);
-  padding: 22px 20px;
+  padding: 28px 28px 22px;
   z-index: 999;
   transform: translate(-50%, -50%);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
@@ -89,9 +89,9 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
   border-radius: 6px;
-  padding: 12px 14px;
+  padding: 16px 18px;
   background: rgba(18, 21, 26, 0.55);
   border: 1px solid transparent;
   transition: border-color 0.2s ease, background 0.2s ease;
