@@ -244,3 +244,26 @@ export function getCalendarExtra(input) {
     holidaySource: ''
   };
 }
+
+function solarLongitude(date) {
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const T = (jd - 2451545.0) / 36525;
+  let meanLon = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
+  let anomaly = 357.52911 + 35999.05029 * T - 0.0001537 * T * T;
+  meanLon = ((meanLon % 360) + 360) % 360;
+  anomaly = ((anomaly % 360) + 360) % 360;
+  const rad = anomaly * Math.PI / 180;
+  const center = (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(rad)
+    + (0.019993 - 0.000101 * T) * Math.sin(2 * rad)
+    + 0.000289 * Math.sin(3 * rad);
+  const omega = (125.04 - 1934.136 * T) * Math.PI / 180;
+  const lon = meanLon + center - 0.00569 - 0.00478 * Math.sin(omega);
+  return ((lon % 360) + 360) % 360;
+}
+
+/** 1 立春 … 24 大寒，按当前时刻所处节气。 */
+export function solarTermImageIndex(input) {
+  const date = input instanceof Date ? input : new Date(input);
+  const lon = solarLongitude(date);
+  return Math.floor((((lon - 315) % 360) + 360) % 360 / 15) + 1;
+}

@@ -105,7 +105,7 @@ import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
-import { getCalendarExtra } from '@/src/utils/calendarCn';
+import { getCalendarExtra, solarTermImageIndex } from '@/src/utils/calendarCn';
 import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import { readTvViewport } from '@/src/utils/tvViewport';
 import MetronomePanel from '@/components/MetronomePanel.vue';
@@ -267,8 +267,8 @@ export default {
       return src ? src.replace(/\/thumb_/g, '/') : '';
     },
     seasonImage() {
-      const month = new Date(this.now).getMonth() + 1;
-      return `/static/seasons/${month < 10 ? '0' : ''}${month}.png`;
+      const index = solarTermImageIndex(this.now);
+      return `/static/seasons/${index < 10 ? '0' : ''}${index}.png`;
     }
   },
   async onLoad(query) {
@@ -1109,8 +1109,8 @@ export default {
   min-width: 0;
 }
 .season-mark {
-  width: 64px;
-  height: 64px;
+  width: 83px;
+  height: 83px;
   flex: none;
   margin-left: 8px;
 }
@@ -1321,7 +1321,7 @@ export default {
 .page.is-uhd .mini-holiday { font-size: 16px; }
 .page.is-uhd .sidebar-panel { padding: 40px 0 36px; }
 .page.is-uhd .current-time { font-size: 40px; }
-.page.is-uhd .season-mark { width: 96px; height: 96px; }
+.page.is-uhd .season-mark { width: 125px; height: 125px; }
 .page.is-uhd .current-date-cn,
 .page.is-uhd .page-info { font-size: 18px; }
 .page.is-uhd .sheet-title { font-size: 22px; }
@@ -1343,7 +1343,7 @@ export default {
   .right-section { padding-left: 18px; }
 }
 @media screen and (max-height: 760px) {
-  .season-mark { width: 48px; height: 48px; }
+  .season-mark { width: 62px; height: 62px; }
   .sidebar-panel { padding: 18px 0 16px; margin-bottom: 8px; }
   .sidebar-fest-mini { margin-bottom: 14px; }
   .metro-bpm-row { margin: 12px 0 10px; }
