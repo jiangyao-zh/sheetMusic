@@ -1,5 +1,5 @@
 <template>
-  <view class="page">
+  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400 }" :style="pageBoxStyle">
     <view class="bg-layer"></view>
     <view class="spot-layer"></view>
     <view class="baseboard"></view>
@@ -13,7 +13,7 @@
       </view>
       <view class="top-actions">
         <text class="top-time">{{ statusTime }}</text>
-        <view class="sync-btn" :class="{ 'sync-btn-focused': syncBtnFocused }">
+        <view class="sync-btn" @click="showSyncConfirm">
           <text class="sync-text">{{ syncStatusText }}</text>
         </view>
       </view>
@@ -22,7 +22,7 @@
 
     <view v-if="displayImages.length === 0" class="empty">
       <text class="empty-title">舞台还空着</text>
-      <text class="empty-desc">请把乐谱放到 static/scores，或按同步拉取后台曲库。</text>
+      <text class="empty-desc">请把乐谱放到 static/scores，或按菜单键同步后台曲库。</text>
     </view>
 
     <view v-else class="gallery">
@@ -42,7 +42,7 @@
           :key="item.id"
           :id="`score-card-${index}`"
           class="frame-card"
-          :class="{ 'is-selected': index === focusedIndex && !syncBtnFocused }"
+          :class="{ 'is-selected': index === focusedIndex }"
           :style="{ width: cardWidth + 'px' }"
         >
           <view class="frame" :style="{ height: cardHeight + 'px' }">
@@ -57,13 +57,14 @@
     </view>
 
     <view class="foot">
-      <text class="hint">方向键选择 · 确认打开 · 首行上键同步</text>
-      <text class="page-indicator">{{ focusedIndex + 1 }} / {{ displayImages.length || 0 }}</text>
-    </view>
-
-    <view class="qr-dock">
-      <image class="qr" :src="qrCodeUrl" mode="aspectFit" />
-      <text class="qr-hint">扫码管理</text>
+      <text class="hint">方向键选择 · 确认打开 · 菜单键同步</text>
+      <view class="foot-meta">
+        <text class="page-indicator">{{ focusedIndex + 1 }} / {{ displayImages.length || 0 }}</text>
+        <view class="qr-dock">
+          <image class="qr" :src="qrCodeUrl" mode="aspectFit" />
+          <text class="qr-hint">扫码管理</text>
+        </view>
+      </view>
     </view>
   </view>
 </template>
@@ -74,6 +75,7 @@ import { getMergedSheetList, refreshMetronomeSettings } from '@/src/api/sheetApi
 import { getApiHost } from '@/src/config/api';
 import { syncAllImages, getLocalSyncedImages, replaceLocalSyncedImages } from '@/src/utils/syncImages';
 import { ensureControlSession, isFourDigitSession } from '@/src/utils/controlSession';
+import { readTvViewport } from '@/src/utils/tvViewport';
 
 const KEY_MAP = {
   13: 'enter',
@@ -87,6 +89,7 @@ const KEY_MAP = {
   39: 'right',
   40: 'down',
   66: 'enter',
+  82: 'menu',
   176: 'menu',
   96: 'enter',
   160: 'enter'
@@ -98,6 +101,7 @@ function resolveKey(evt) {
   }
   const byKey = (evt && evt.key) || '';
   if (byKey === 'Enter') return 'enter';
+  if (byKey === 'ContextMenu' || byKey === 'Menu') return 'menu';
   if (byKey === 'NumpadEnter') return 'enter';
   if (byKey === 'ArrowUp') return 'up';
   if (byKey === 'ArrowDown') return 'down';
@@ -109,6 +113,7 @@ function resolveKey(evt) {
   if (byKey === 'Right') return 'right';
   const byCode = (evt && evt.code) || '';
   if (byCode === 'NumpadEnter' || byCode === 'Enter') return 'enter';
+  if (byCode === 'ContextMenu') return 'menu';
   if (byCode === 'ArrowUp') return 'up';
   if (byCode === 'ArrowDown') return 'down';
   if (byCode === 'ArrowLeft') return 'left';
@@ -131,6 +136,8 @@ export default {
       clockTimer: null,
       screenWidth: 1920,
       screenHeight: 1080,
+      safeX: 106,
+      safeY: 54,
       appKeyHandler: null,
       listenersBound: false,
       lastRemoteKey: '',
@@ -179,21 +186,36 @@ export default {
       if (!n) return 1;
       return n <= this.cols ? 1 : 2;
     },
+    chromeScale() {
+      return Math.max(1, Math.min(this.screenWidth / 1920, this.screenHeight / 1080));
+    },
+    pageBoxStyle() {
+      return {
+        width: `${this.screenWidth}px`,
+        height: `${this.screenHeight}px`,
+        padding: `${this.safeY}px ${this.safeX}px`,
+        boxSizing: 'border-box'
+      };
+    },
     gapX() {
-      return this.cols >= 6 ? 14 : 18;
+      const base = this.cols >= 6 ? 22 : 32;
+      return Math.round(base * this.chromeScale);
     },
     gapY() {
-      return 18;
+      return Math.round(28 * this.chromeScale);
     },
     captionH() {
-      return 52;
+      return Math.round(76 * this.chromeScale);
+    },
+    topReserve() {
+      return Math.round(108 * this.chromeScale);
+    },
+    footReserve() {
+      return Math.round(156 * this.chromeScale);
     },
     layoutBox() {
-      const padX = 48;
-      const topH = 96;
-      const footH = 52;
-      const availW = Math.max(480, this.screenWidth - padX * 2);
-      const availH = Math.max(280, this.screenHeight - topH - footH);
+      const availW = Math.max(480, this.screenWidth - this.safeX * 2 - 24);
+      const availH = Math.max(280, this.screenHeight - this.safeY * 2 - this.topReserve - this.footReserve);
       const cols = this.cols;
       const rows = this.rows;
       const gapX = this.gapX;
@@ -202,12 +224,12 @@ export default {
       const maxSlotW = Math.floor((availW - gapX * (cols - 1)) / cols);
       const maxSlotH = Math.floor((availH - gapY * (rows - 1)) / rows);
       // 两行优先吃满高度，画框更大
-      let frameH = Math.max(100, maxSlotH - captionH);
-      let frameW = Math.max(100, maxSlotW);
+      let frameH = Math.max(72, maxSlotH - captionH);
+      let frameW = Math.max(72, maxSlotW);
       const byHeight = Math.round(frameH / 1.2);
-      if (byHeight < frameW) frameW = Math.max(100, byHeight);
+      if (byHeight < frameW) frameW = Math.max(72, byHeight);
       const byWidth = Math.round(frameW * 1.2);
-      if (byWidth < frameH) frameH = Math.max(100, byWidth);
+      if (byWidth < frameH) frameH = Math.max(72, byWidth);
       return {
         cardWidth: frameW,
         cardHeight: frameH,
@@ -344,20 +366,11 @@ export default {
       this.listenersBound = false;
     },
     initLayout() {
-      // #ifdef H5
-      if (typeof window !== 'undefined') {
-        this.screenWidth = window.innerWidth || this.screenWidth;
-        this.screenHeight = window.innerHeight || this.screenHeight;
-        return;
-      }
-      // #endif
-      try {
-        const info = uni.getSystemInfoSync();
-        this.screenWidth = info && info.windowWidth ? info.windowWidth : this.screenWidth;
-        this.screenHeight = info && info.windowHeight ? info.windowHeight : this.screenHeight;
-      } catch (e) {
-        // ignore
-      }
+      const box = readTvViewport({ width: this.screenWidth, height: this.screenHeight });
+      this.screenWidth = box.width;
+      this.screenHeight = box.height;
+      this.safeX = box.safeX;
+      this.safeY = box.safeY;
     },
     startClock() {
       this.now = Date.now();
@@ -503,30 +516,30 @@ export default {
     },
     moveFocus(key) {
       const total = this.displayImages.length;
-      const cols = this.cols;
-      const rows = Math.max(1, this.rows);
-      const row = Math.floor(this.focusedIndex / cols);
-      const col = this.focusedIndex % cols;
-
-      if (key === 'up' && row === 0 && !this.syncBtnFocused) {
-        this.syncBtnFocused = true;
-        return;
-      }
-      if (this.syncBtnFocused) {
-        if (key === 'down') this.syncBtnFocused = false;
-        return;
-      }
       if (!total) return;
+      const cols = Math.max(1, this.cols);
+      const index = this.focusedIndex;
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const rowCount = Math.max(1, Math.ceil(total / cols));
 
-      let nextRow = row;
-      let nextCol = col;
-      if (key === 'left') nextCol = Math.max(0, col - 1);
-      if (key === 'right') nextCol = Math.min(cols - 1, col + 1);
-      if (key === 'up') nextRow = Math.max(0, row - 1);
-      if (key === 'down') nextRow = Math.min(rows - 1, row + 1);
-      let next = nextRow * cols + nextCol;
+      if (key === 'left') {
+        this.focusedIndex = index <= 0 ? total - 1 : index - 1;
+        return;
+      }
+      if (key === 'right') {
+        this.focusedIndex = index >= total - 1 ? 0 : index + 1;
+        return;
+      }
+      if (key !== 'up' && key !== 'down') return;
+
+      const delta = key === 'up' ? -1 : 1;
+      let nextRow = row + delta;
+      if (nextRow < 0) nextRow = rowCount - 1;
+      if (nextRow >= rowCount) nextRow = 0;
+      let next = nextRow * cols + col;
       if (next >= total) next = total - 1;
-      this.focusedIndex = Math.max(0, next);
+      this.focusedIndex = next;
     },
     openFocused() {
       const item = this.displayImages[this.focusedIndex];
@@ -547,49 +560,30 @@ export default {
       });
     },
     onKeyDown(evt) {
+      if (evt && evt.type === 'keyup') return;
       const key = resolveKey(evt);
-      console.log('[onKeyDown] 按键事件触发:', {
-        key,
-        repeat: evt && evt.repeat,
-        modalVisible: this.modalVisible,
-        focusedIndex: this.focusedIndex,
-        syncBtnFocused: this.syncBtnFocused
-      });
-      
-      if (this.modalVisible) return;
-      if (evt && evt.repeat) return;
-      if (!key) return;
+      if (this.modalVisible || !key) return;
+      if ((key === 'enter' || key === 'menu') && evt && evt.repeat) return;
       const now = Date.now();
-      const evtType = (evt && evt.type) || 'native';
-      if (key === this.lastRemoteKey && now - this.lastRemoteAt < 140) {
-        console.log('[onKeyDown] 防抖过滤: 相同按键间隔过短');
-        return;
-      }
-      if (evtType === this.lastRemoteType && now - this.lastRemoteAt < 60) {
-        console.log('[onKeyDown] 防抖过滤: 相同事件类型间隔过短');
-        return;
-      }
+      const isNav = key === 'left' || key === 'right' || key === 'up' || key === 'down';
+      if (key === this.lastRemoteKey && now - this.lastRemoteAt < 110) return;
       this.lastRemoteKey = key;
       this.lastRemoteAt = now;
-      this.lastRemoteType = evtType;
-      if (key === 'enter') {
+      this.lastRemoteType = (evt && evt.type) || 'native';
+      if (key === 'menu') {
         evt.preventDefault && evt.preventDefault();
-        console.log('[onKeyDown] Enter键按下，判断状态:', {
-          syncBtnFocused: this.syncBtnFocused,
-          focusedIndex: this.focusedIndex,
-          willTrigger: this.syncBtnFocused ? 'showSyncConfirm' : 'openFocused'
-        });
-        if (this.syncBtnFocused) {
-          this.showSyncConfirm();
-        } else {
-          this.openFocused();
-        }
+        this.showSyncConfirm();
         return;
       }
-      if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
-        this.moveFocus(key);
+      if (key === 'enter') {
+        evt.preventDefault && evt.preventDefault();
+        this.openFocused();
+        return;
       }
-      evt.preventDefault && evt.preventDefault();
+      if (isNav) {
+        this.moveFocus(key);
+        evt.preventDefault && evt.preventDefault();
+      }
     }
   }
 };
@@ -604,15 +598,13 @@ export default {
   --sn-ink: #f2f4f2;
   --sn-muted: #8b949e;
   --sn-line: rgba(232, 235, 232, 0.1);
-  min-height: 100vh;
-  height: 100vh;
-  padding: 0;
   position: relative;
   overflow: hidden;
   color: var(--sn-ink);
   font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
 }
 .bg-layer {
   position: absolute;
@@ -660,7 +652,7 @@ export default {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
-  padding: 18px 40px 4px;
+  padding: 4px 8px 12px;
   box-sizing: border-box;
 }
 .top-label {
@@ -700,10 +692,10 @@ export default {
   justify-self: end;
   display: flex;
   align-items: center;
-  gap: 14px;
   padding-top: 4px;
 }
 .top-time {
+  margin-right: 18px;
   font-size: 15px;
   color: var(--sn-muted);
   letter-spacing: 0.5px;
@@ -760,7 +752,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 56px 0;
+  padding: 12px 8px 8px;
   box-sizing: border-box;
 }
 .gallery-grid {
@@ -810,7 +802,7 @@ export default {
 }
 .frame-title {
   display: block;
-  margin-top: 10px;
+  margin-top: 14px;
   max-width: 100%;
   font-size: 17px;
   font-weight: 700;
@@ -824,7 +816,7 @@ export default {
 }
 .frame-bpm {
   display: block;
-  margin-top: 4px;
+  margin-top: 8px;
   font-size: 13px;
   letter-spacing: 0.8px;
   color: var(--sn-gold);
@@ -838,9 +830,15 @@ export default {
 .foot {
   flex-shrink: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  padding: 10px 40px 28px;
+  padding: 12px 8px 0;
+}
+.foot-meta {
+  display: flex;
+  align-items: flex-end;
+  flex-shrink: 0;
+  margin-left: 24px;
 }
 .hint,
 .page-indicator {
@@ -848,33 +846,40 @@ export default {
   color: var(--sn-muted);
   letter-spacing: 0.4px;
 }
+.hint {
+  padding-bottom: 10px;
+}
+.page-indicator {
+  margin-right: 28px;
+  margin-bottom: 10px;
+}
 .qr-dock {
-  position: absolute;
-  right: 28px;
-  bottom: 28px;
-  z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  transform: scale(0.55);
-  transform-origin: right bottom;
-  opacity: 0.85;
+  flex-shrink: 0;
 }
 .qr {
-  width: 96px;
-  height: 96px;
+  width: 88px;
+  height: 88px;
   background: #fff;
   border-radius: 6px;
 }
 .qr-hint {
+  margin-top: 6px;
   font-size: 14px;
   color: var(--sn-muted);
 }
-@media screen and (max-width: 1280px) {
-  .brand { font-size: 40px; }
-  .frame-title { font-size: 17px; }
-  .top-bar { padding: 22px 28px 6px; }
-  .gallery-track { padding: 18px 36px 8px; gap: 20px; }
-}
+.page.is-uhd .brand { font-size: 64px; }
+.page.is-uhd .brand-sub,
+.page.is-uhd .hint,
+.page.is-uhd .page-indicator,
+.page.is-uhd .top-time,
+.page.is-uhd .qr-hint { font-size: 24px; }
+.page.is-uhd .top-label,
+.page.is-uhd .sync-text { font-size: 26px; }
+.page.is-uhd .frame-title { font-size: 28px; margin-top: 18px; }
+.page.is-uhd .frame-bpm { font-size: 22px; margin-top: 10px; }
+.page.is-uhd .qr { width: 140px; height: 140px; }
+.page.is-uhd .sync-btn { padding: 18px 28px; }
 </style>
