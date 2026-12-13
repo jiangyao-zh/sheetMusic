@@ -17,6 +17,9 @@ func InitModule(r *gin.Engine, cfg *config.Config) {
 	if err := ensureSheetColumns(db); err != nil {
 		log.Fatalf("failed to prepare sheet schema: %v", err)
 	}
+	if err := db.AutoMigrate(&Work{}, &WorkPage{}, &Accompaniment{}); err != nil {
+		log.Fatalf("failed to prepare work schema: %v", err)
+	}
 
 	repo := NewRepository(db)
 	svc := NewService(repo)

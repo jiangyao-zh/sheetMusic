@@ -64,6 +64,12 @@
           <text class="beat-caption">第 {{ currentBeatLabel }} 拍</text>
         </view>
       </view>
+
+      <view class="sidebar-panel info-block">
+        <text class="section-label">ACCOMPANIMENT</text>
+        <text class="sheet-title">{{ accompanimentLabel }}</text>
+        <text class="acc-status" :class="{ playing: audioStatus === 'playing' }">{{ accompanimentStatusText }}</text>
+      </view>
     </view>
 
     <MetronomePanel
@@ -73,7 +79,11 @@
       :beats-per-bar="beatsPerBar"
       :beat-denominator="beatDenominator"
       :enabled="enabled"
+      :accompaniment-label="accompanimentLabel"
       @toggle="toggleMetronome"
+      @acc-prev="switchAccompaniment(-1)"
+      @acc-next="switchAccompaniment(1)"
+      @acc-toggle="toggleAccompaniment"
       @bpmDown="adjustBpm(-1)"
       @bpmUp="adjustBpm(1)"
       @beatDown="setBeatsPerBar(beatsPerBar - 1)"
@@ -167,6 +177,10 @@ export default {
       screenHeight: 1080,
       safeX: 106,
       safeY: 54,
+      accompaniments: [],
+      accompanimentIndex: 0,
+      audioStatus: 'idle',
+      audioCtx: null,
     };
   },
   computed: {
@@ -223,6 +237,19 @@ export default {
       const weekday = days[date.getDay()];
       return `${month}月${day}日 星期${weekday}`;
     },
+    currentAccompaniment() {
+      return this.accompaniments[this.accompanimentIndex] || null;
+    },
+    accompanimentLabel() {
+      return this.currentAccompaniment ? this.currentAccompaniment.title : '无';
+    },
+    accompanimentStatusText() {
+      if (!this.currentAccompaniment) return '未播放';
+      if (this.audioStatus === 'playing') return '播放中';
+      if (this.audioStatus === 'paused') return '已暂停';
+      if (this.audioStatus === 'ended') return '已播完';
+      return '未播放';
+    },
     currentImage() {
       const item = this.images[this.pageIndex];
       let src = item ? item.src : '';
@@ -256,6 +283,7 @@ export default {
     this.pageIndex = Math.max(0, Math.min(this.images.length - 1, Number((query && query.index) || 0)));
     this.loadCurrentBpm();
     this.initAudio();
+    this.loadAccompaniment();
   },
   onBackPress() {
     const now = Date.now();
@@ -378,6 +406,7 @@ export default {
       }
       this.unbindKeys();
       this.stopMetronome();
+      this.destroyAccompanimentAudio();
       this.stopTimeClock();
       this.flushMetronomePersist();
       // #ifdef APP-PLUS
@@ -713,11 +742,13 @@ export default {
     },
     updatePanelByKey(key) {
       if (key === 'up') { this.panelIndex = Math.max(0, this.panelIndex - 1); return; }
-      if (key === 'down') { this.panelIndex = Math.min(3, this.panelIndex + 1); return; }
+      if (key === 'down') { this.panelIndex = Math.min(4, this.panelIndex + 1); return; }
       if (key === 'enter') {
         if (this.panelIndex === 3) {
           this.toggleMetronome();
           this.closePanelSafely();
+        } else if (this.panelIndex === 4) {
+          this.toggleAccompaniment();
         }
         return;
       }
@@ -732,6 +763,65 @@ export default {
         if (key === 'right') this.setBeatDenominator(this.beatDenominator + 1);
         return;
       }
+      if (this.panelIndex === 4) {
+        if (key === 'left') this.switchAccompaniment(-1);
+        if (key === 'right') this.switchAccompaniment(1);
+      }
+    },
+    loadAccompaniment() {
+      let payload = null;
+      try {
+        const raw = uni.getStorageSync('sheet_work_audio');
+        payload = raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        payload = null;
+      }
+      this.accompaniments = (payload && Array.isArray(payload.accompaniments)) ? payload.accompaniments.filter((item) => item && item.src) : [];
+      const preferred = this.accompaniments.findIndex((item) => item.isDefault);
+      this.accompanimentIndex = preferred >= 0 ? preferred : 0;
+      this.audioStatus = 'idle';
+      this.mountAccompanimentAudio();
+    },
+    mountAccompanimentAudio() {
+      this.destroyAccompanimentAudio();
+      const current = this.currentAccompaniment;
+      if (!current || typeof uni === 'undefined' || typeof uni.createInnerAudioContext !== 'function') return;
+      const ctx = uni.createInnerAudioContext();
+      ctx.autoplay = false;
+      ctx.src = current.src;
+      ctx.onPlay(() => { this.audioStatus = 'playing'; });
+      ctx.onPause(() => { this.audioStatus = 'paused'; });
+      ctx.onStop(() => {
+        if (this.audioStatus !== 'ended') this.audioStatus = 'idle';
+      });
+      ctx.onEnded(() => { this.audioStatus = 'ended'; });
+      ctx.onError(() => { this.audioStatus = 'idle'; });
+      this.audioCtx = ctx;
+    },
+    destroyAccompanimentAudio() {
+      if (!this.audioCtx) return;
+      try { this.audioCtx.stop(); } catch (e) { /* 忽略 */ }
+      try { this.audioCtx.destroy(); } catch (e) { /* 忽略 */ }
+      this.audioCtx = null;
+      this.audioStatus = 'idle';
+    },
+    toggleAccompaniment() {
+      if (!this.audioCtx) return;
+      if (this.audioStatus === 'playing') {
+        this.audioCtx.pause();
+        return;
+      }
+      if (this.audioStatus === 'ended') {
+        try { this.audioCtx.seek(0); } catch (e) { /* 忽略 */ }
+      }
+      this.audioCtx.play();
+    },
+    switchAccompaniment(delta) {
+      if (this.accompaniments.length < 2) return;
+      const count = this.accompaniments.length;
+      this.accompanimentIndex = (this.accompanimentIndex + delta + count) % count;
+      this.audioStatus = 'idle';
+      this.mountAccompanimentAudio();
     },
     onKeyDown(evt) {
       if (evt && evt.type === 'keyup') return;
@@ -906,9 +996,12 @@ export default {
   flex: 1 1 auto;
   min-height: 0;
   overflow: visible;
-  border-bottom: none;
   display: flex;
   flex-direction: column;
+}
+.sidebar-panel:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
 }
 .section-label {
   display: block;
@@ -1001,6 +1094,16 @@ export default {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.acc-status {
+  display: block;
+  margin-top: 8px;
+  color: var(--sn-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.acc-status.playing {
+  color: #3dbe6e;
 }
 .metro-header {
   display: flex;

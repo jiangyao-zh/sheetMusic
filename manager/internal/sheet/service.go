@@ -31,6 +31,15 @@ type Service interface {
 	UpdateMetronome(id int, bpm int, beatNumerator int, beatDenominator int) error
 	DeleteSheet(id int) error
 	ListExternal() ([]SheetExternal, error)
+	CreateWork(title string, sheetIDs []int) (*WorkDetail, error)
+	UpdateWork(id int, title string, sheetIDs []int) (*WorkDetail, error)
+	UpdateWorkSort(id int, order int) error
+	DeleteWork(id int) error
+	ListWorks() ([]*WorkDetail, error)
+	UploadAccompaniment(workID int, title string, file *multipart.FileHeader, makeDefault bool) (*Accompaniment, error)
+	SetDefaultAccompaniment(workID int, accompanimentID int) error
+	DeleteAccompaniment(id int) error
+	ListExternalWorks() ([]WorkExternal, error)
 }
 
 type serviceImpl struct {

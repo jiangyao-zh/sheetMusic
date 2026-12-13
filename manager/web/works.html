@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>曲目与伴奏</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+            --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+            --bg: oklch(97.5% 0.011 248);
+            --card: oklch(99.4% 0.006 250);
+            --text: oklch(30.5% 0.025 250);
+            --muted: oklch(52% 0.018 250);
+            --line: oklch(89.5% 0.012 250);
+            --brand: oklch(62.8% 0.165 255);
+            --brand-hover: oklch(56.7% 0.16 255);
+            --danger: oklch(59% 0.2 26);
+            --focus: oklch(62.8% 0.165 255 / 0.28);
+            --shadow: 0 8px 22px oklch(20% 0.03 250 / 0.08);
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: oklch(19.5% 0.022 255);
+                --card: oklch(24.2% 0.02 255);
+                --text: oklch(92.8% 0.011 252);
+                --muted: oklch(74% 0.015 248);
+                --line: oklch(36% 0.016 250);
+                --brand: oklch(72.4% 0.136 255);
+                --brand-hover: oklch(78.4% 0.136 255);
+                --danger: oklch(73% 0.125 24);
+                --focus: oklch(72.4% 0.136 255 / 0.28);
+                --shadow: 0 10px 24px oklch(0% 0 0 / 0.28);
+            }
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: var(--font-sans);
+            background: var(--bg);
+            color: var(--text);
+        }
+        header, main {
+            width: min(1120px, calc(100% - 32px));
+            margin: 0 auto;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 16px;
+            padding: 20px 0 8px;
+        }
+        h1 { margin: 0; font-size: clamp(1.35rem, 2.4vw, 1.7rem); }
+        h2, h3 { margin: 0; }
+        h2 { font-size: 1.15rem; }
+        h3 { font-size: 0.95rem; }
+        a { color: var(--brand); text-decoration: none; }
+        button, .btn, input[type="text"] {
+            font-family: inherit;
+            font-size: 15px;
+            line-height: 1.2;
+        }
+        button, .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: auto;
+            min-height: 40px;
+            border-radius: 12px;
+            border: 1px solid var(--line);
+            background: var(--card);
+            color: var(--text);
+            padding: 0 14px;
+            cursor: pointer;
+            font-weight: 650;
+            white-space: nowrap;
+        }
+        a.btn { align-self: center; flex: none; text-decoration: none; }
+        button.primary, .btn.primary {
+            background: var(--brand);
+            color: #fff;
+            border-color: transparent;
+        }
+        button.primary:hover { background: var(--brand-hover); }
+        button.danger { color: var(--danger); }
+        button:focus-visible, a.btn:focus-visible, input:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 4px var(--focus);
+        }
+        .panel, .work {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            padding: 16px;
+            margin: 16px 0;
+        }
+        .lead { margin: 6px 0 0; color: var(--muted); font-size: 0.92rem; }
+        .block { margin-top: 18px; }
+        .block-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .muted { color: var(--muted); font-size: 0.86rem; }
+        .create-bar, .work-head, .work-actions, .acc-actions, .order-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        button:disabled { opacity: 0.45; cursor: default; }
+        .create-bar { margin-top: 14px; }
+        .create-bar input, .work-title, .upload-acc input[type="text"] {
+            min-height: 44px;
+            width: 100%;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            background: transparent;
+            color: inherit;
+            padding: 0 12px;
+        }
+        .create-bar input { flex: 1; min-width: 0; }
+        .work-title { flex: 1; min-width: 0; }
+        .sheet-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+            gap: 12px;
+        }
+        .sheet-card {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            width: 100%;
+            min-height: 0;
+            padding: 0;
+            overflow: hidden;
+            text-align: left;
+            white-space: normal;
+            background: var(--card);
+        }
+        .sheet-card img, .order-item img {
+            display: block;
+            object-fit: cover;
+            background: color-mix(in oklch, var(--line) 55%, var(--card));
+            pointer-events: none;
+        }
+        .sheet-card img {
+            width: 100%;
+            aspect-ratio: 3 / 4;
+        }
+        .sheet-card span {
+            display: block;
+            padding: 10px 12px 12px;
+            font-size: 0.92rem;
+            font-weight: 650;
+            line-height: 1.35;
+            word-break: break-word;
+        }
+        .order-list, .acc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        .order-item, .acc-item {
+            display: grid;
+            grid-template-columns: auto auto minmax(0, 1fr) auto;
+            gap: 10px;
+            align-items: center;
+            padding: 8px;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+        }
+        .acc-item { grid-template-columns: minmax(0, 1fr) auto; padding: 12px; }
+        .page-no {
+            width: 28px;
+            text-align: center;
+            font-weight: 750;
+            color: var(--brand);
+        }
+        .order-item img {
+            width: 48px;
+            height: 64px;
+            border-radius: 8px;
+        }
+        .item-title {
+            min-width: 0;
+            font-weight: 650;
+            line-height: 1.35;
+            word-break: break-word;
+        }
+        .badge {
+            display: inline-flex;
+            margin-left: 6px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: color-mix(in oklch, var(--brand) 14%, transparent);
+            color: var(--brand);
+            font-size: 0.75rem;
+            font-weight: 700;
+            vertical-align: 1px;
+        }
+        .upload-acc {
+            display: grid;
+            grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) auto auto;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+        }
+        .file-field {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            position: relative;
+        }
+        .file-input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+        .file-name {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--muted);
+            font-size: 14px;
+        }
+        .work-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin: 4px 0 28px;
+        }
+        .work-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            width: 100%;
+            min-height: 64px;
+            padding: 14px 18px;
+            text-align: left;
+            white-space: normal;
+            box-shadow: var(--shadow);
+        }
+        .work-row:hover { border-color: color-mix(in oklch, var(--brand) 45%, var(--line)); }
+        .work-row .meta { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; font-weight: 500; }
+        .work-row .go { color: var(--brand); font-size: 14px; font-weight: 650; }
+        .editor-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+        .check-line {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 44px;
+            white-space: nowrap;
+        }
+        .check-line input { width: 20px; height: 20px; }
+        .empty {
+            margin: 0;
+            padding: 14px;
+            border: 1px dashed var(--line);
+            border-radius: 12px;
+            color: var(--muted);
+        }
+        #msg { min-height: 1.4em; margin: 28px 0 14px; }
+        @media (max-width: 800px) {
+            header, main { width: min(1120px, calc(100% - 24px)); }
+            header { flex-wrap: wrap; align-items: center; }
+            header .btn { margin-left: auto; }
+            .create-bar, .work-head, .upload-acc { display: grid; grid-template-columns: 1fr; }
+            .work-actions, .acc-actions, .order-actions {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+            }
+            .order-item, .acc-item {
+                grid-template-columns: auto auto minmax(0, 1fr);
+            }
+            .order-actions, .acc-actions { grid-column: 1 / -1; }
+            .sheet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .upload-acc .primary { width: 100%; }
+        }
+        @media (min-width: 801px) {
+            .work-actions { flex: none; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div>
+            <h1>曲目与伴奏</h1>
+            <p class="lead">一首曲目包含多页乐谱，可以上传多个伴奏版本。</p>
+        </div>
+        <a class="btn" href="/web/sheets.html">返回乐谱库</a>
+    </header>
+    <main>
+        <section class="panel" id="createPanel">
+            <h2>新建曲目</h2>
+            <p class="lead">点一张乐谱即可加入。已选页可以上下调整，顺序就是页码。</p>
+            <div class="create-bar">
+                <input id="title" type="text" maxlength="255" placeholder="曲目名称">
+                <button class="primary" id="createBtn" type="button">创建</button>
+            </div>
+            <div class="block">
+                <div class="block-head">
+                    <h3>已选页</h3>
+                    <span class="muted" id="createCount"></span>
+                </div>
+                <div id="createSelected"></div>
+            </div>
+            <div class="block">
+                <div class="block-head">
+                    <h3>可选乐谱</h3>
+                </div>
+                <div id="createPages" class="sheet-grid"></div>
+            </div>
+        </section>
+        <p id="msg">加载中...</p>
+        <div id="list"></div>
+    </main>
+    <script>
+        const token = localStorage.getItem('token');
+        if (!token) window.location.href = '/web/login.html';
+
+        const msg = document.getElementById('msg');
+        const list = document.getElementById('list');
+        const createPages = document.getElementById('createPages');
+        const createSelected = document.getElementById('createSelected');
+        const createCount = document.getElementById('createCount');
+        let sheets = [];
+        let works = [];
+        let createOrder = [];
+        let editingId = null;
+
+        async function api(url, options = {}) {
+            const headers = Object.assign({ Authorization: `Bearer ${token}` }, options.headers || {});
+            const res = await fetch(url, Object.assign({}, options, { headers }));
+            if (res.status === 401) {
+                localStorage.removeItem('token');
+                window.location.href = '/web/login.html';
+                return null;
+            }
+            return res.json();
+        }
+
+        function usedSheetIds(exceptWorkId) {
+            const ids = new Set();
+            works.forEach((work) => {
+                if (exceptWorkId && work.id === exceptWorkId) return;
+                pageIds(work).forEach((id) => ids.add(id));
+            });
+            return ids;
+        }
+
+        function pageIds(work) {
+            if (!Array.isArray(work._pageIds)) {
+                work._pageIds = (work.pages || []).map((page) => page.id);
+            }
+            return work._pageIds;
+        }
+
+        function sheetById(id) {
+            return sheets.find((sheet) => sheet.id === id);
+        }
+
+        function availableSheets(exceptWorkId, skipIds) {
+            const used = usedSheetIds(exceptWorkId);
+            const skipped = new Set(skipIds || []);
+            return sheets.filter((sheet) => !skipped.has(sheet.id) && !used.has(sheet.id));
+        }
+
+        function moveId(ids, id, delta) {
+            const index = ids.indexOf(id);
+            const next = index + delta;
+            if (index < 0 || next < 0 || next >= ids.length) return;
+            const [item] = ids.splice(index, 1);
+            ids.splice(next, 0, item);
+        }
+
+        function escapeHtml(value) {
+            return String(value || '').replace(/[&<>"']/g, (ch) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[ch]));
+        }
+
+        function orderMarkup(ids) {
+            const rows = ids.map((id) => sheetById(id)).filter(Boolean);
+            if (!rows.length) return '<p class="empty">还没有选择乐谱页。</p>';
+            return `<div class="order-list">${rows.map((sheet, index) => `
+                <div class="order-item">
+                    <span class="page-no">${index + 1}</span>
+                    <img src="${escapeHtml(sheet.file_path)}" alt="">
+                    <span class="item-title">${escapeHtml(sheet.title)}</span>
+                    <span class="order-actions">
+                        <button type="button" data-action="up" data-id="${sheet.id}" ${index === 0 ? 'disabled' : ''}>上移</button>
+                        <button type="button" data-action="down" data-id="${sheet.id}" ${index === rows.length - 1 ? 'disabled' : ''}>下移</button>
+                        <button type="button" class="danger" data-action="remove" data-id="${sheet.id}">移出</button>
+                    </span>
+                </div>
+            `).join('')}</div>`;
+        }
+
+        function gridMarkup(items, attr) {
+            if (!items.length) return '<p class="empty">没有可加入的乐谱页。</p>';
+            return items.map((sheet) => `
+                <button type="button" class="sheet-card" ${attr}="${sheet.id}">
+                    <img src="${escapeHtml(sheet.file_path)}" alt="">
+                    <span>${escapeHtml(sheet.title)}</span>
+                </button>
+            `).join('');
+        }
+
+        function snapshotTitles() {
+            list.querySelectorAll('.work').forEach((card) => {
+                const work = works.find((item) => String(item.id) === card.dataset.id);
+                const input = card.querySelector('.work-title');
+                if (work && input) work._title = input.value;
+            });
+        }
+
+        function renderCreate() {
+            const selected = createOrder.map((id) => sheetById(id)).filter(Boolean);
+            createOrder = selected.map((sheet) => sheet.id);
+            createCount.textContent = selected.length ? `共 ${selected.length} 页` : '';
+            createSelected.innerHTML = orderMarkup(createOrder);
+            createPages.innerHTML = gridMarkup(availableSheets(null, createOrder), 'data-add');
+        }
+
+        function workSummary(work) {
+            const pages = pageIds(work).filter((id) => sheetById(id));
+            const accCount = (work.accompaniments || []).length;
+            return `${pages.length} 页 · ${accCount} 个伴奏`;
+        }
+
+        function renderWorkList() {
+            if (!works.length) {
+                list.innerHTML = '<p class="empty">还没有曲目。未编入曲目的单页仍会单独出现在电视列表。</p>';
+                return;
+            }
+            list.innerHTML = `<div class="work-list">${works.map((work) => `
+                    <button type="button" class="work-row" data-open="${work.id}">
+                        <span>
+                            <span class="item-title">${escapeHtml(work.title)}</span>
+                            <span class="meta">${workSummary(work)}</span>
+                        </span>
+                        <span class="go">编辑</span>
+                    </button>
+                `).join('')}</div>`;
+        }
+
+        function renderWorkEditor(work) {
+            const ids = pageIds(work).filter((id) => sheetById(id));
+            work._pageIds = ids;
+            const choices = availableSheets(work.id, ids);
+            const title = work._title != null ? work._title : work.title;
+            list.innerHTML = `
+                    <article class="work" data-id="${work.id}">
+                        <div class="editor-bar">
+                            <button type="button" class="back-list">返回列表</button>
+                            <h2>编辑曲目</h2>
+                        </div>
+                        <div class="work-head">
+                            <input class="work-title" type="text" value="${escapeHtml(title)}">
+                            <span class="work-actions">
+                                <button type="button" class="primary save-pages">保存</button>
+                                <button type="button" class="danger delete-work">删除曲目</button>
+                            </span>
+                        </div>
+                        <div class="block">
+                            <div class="block-head">
+                                <h3>页序</h3>
+                                <span class="muted">${ids.length ? `共 ${ids.length} 页` : '至少保留一页后再保存'}</span>
+                            </div>
+                            <div class="page-order">${orderMarkup(ids)}</div>
+                        </div>
+                        <div class="block">
+                            <div class="block-head"><h3>加入乐谱页</h3></div>
+                            <div class="sheet-grid">${gridMarkup(choices, 'data-add-page')}</div>
+                        </div>
+                        <div class="block">
+                            <div class="block-head">
+                                <h3>伴奏版本</h3>
+                                <span class="muted">${(work.accompaniments || []).length} 个</span>
+                            </div>
+                            <ul class="acc-list">
+                                ${(work.accompaniments || []).map((acc) => `
+                                    <li class="acc-item">
+                                        <span class="item-title">${escapeHtml(acc.title)}${acc.is_default ? '<span class="badge">默认</span>' : ''}</span>
+                                        <span class="acc-actions">
+                                            ${acc.is_default ? '' : `<button type="button" data-default="${acc.id}">设为默认</button>`}
+                                            <button type="button" class="danger" data-delete-acc="${acc.id}">删除</button>
+                                        </span>
+                                    </li>
+                                `).join('') || '<li class="empty">还没有伴奏</li>'}
+                            </ul>
+                            <form class="upload-acc">
+                                <input name="title" type="text" placeholder="版本名，如钢琴" maxlength="255">
+                                <div class="file-field">
+                                    <input class="file-input" id="acc-file-${work.id}" name="file" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,.mp3,.m4a,.aac,.wav" required>
+                                    <label class="btn" for="acc-file-${work.id}">选择文件</label>
+                                    <span class="file-name">未选择任何文件</span>
+                                </div>
+                                <label class="check-line"><input name="is_default" type="checkbox"> 设为默认</label>
+                                <button class="primary" type="submit">上传伴奏</button>
+                            </form>
+                        </div>
+                    </article>
+                `;
+        }
+
+        function renderWorks() {
+            const createPanel = document.getElementById('createPanel');
+            const editing = works.find((item) => String(item.id) === String(editingId));
+            if (!editing) editingId = null;
+            createPanel.hidden = !!editingId;
+            if (!editingId) {
+                renderWorkList();
+                return;
+            }
+            renderWorkEditor(editing);
+        }
+
+        function render() {
+            msg.textContent = `曲目 ${works.length} 首，乐谱页 ${sheets.length} 张`;
+            if (!editingId) renderCreate();
+            renderWorks();
+        }
+
+        async function loadAll() {
+            const [sheetRes, workRes] = await Promise.all([
+                api('/api/sheets'),
+                api('/api/works')
+            ]);
+            sheets = (sheetRes && sheetRes.data) || [];
+            works = (workRes && workRes.data) || [];
+            render();
+        }
+
+        function applyOrderAction(ids, action, id) {
+            if (action === 'remove') {
+                const index = ids.indexOf(id);
+                if (index >= 0) ids.splice(index, 1);
+            }
+            if (action === 'up') moveId(ids, id, -1);
+            if (action === 'down') moveId(ids, id, 1);
+        }
+
+        createSelected.addEventListener('click', (event) => {
+            const button = event.target.closest('button[data-action]');
+            if (!button) return;
+            applyOrderAction(createOrder, button.dataset.action, Number(button.dataset.id));
+            renderCreate();
+        });
+
+        createPages.addEventListener('click', (event) => {
+            const card = event.target.closest('[data-add]');
+            if (!card) return;
+            const id = Number(card.dataset.add);
+            if (!createOrder.includes(id)) createOrder.push(id);
+            renderCreate();
+        });
+
+        document.getElementById('createBtn').addEventListener('click', async () => {
+            const title = document.getElementById('title').value.trim();
+            if (!title || !createOrder.length) {
+                msg.textContent = '请填写曲目名称，并至少选择一页。';
+                return;
+            }
+            const data = await api('/api/works', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, sheet_ids: createOrder.slice() })
+            });
+            msg.textContent = data && data.code === 200 ? '曲目已创建' : ((data && data.msg) || '创建失败');
+            if (data && data.code === 200) {
+                document.getElementById('title').value = '';
+                createOrder = [];
+            }
+            await loadAll();
+        });
+
+        list.addEventListener('change', (event) => {
+            const input = event.target.closest('input[type="file"]');
+            if (!input) return;
+            const name = input.parentElement.querySelector('.file-name');
+            if (name) name.textContent = input.files[0] ? input.files[0].name : '未选择任何文件';
+        });
+
+        list.addEventListener('click', async (event) => {
+            const opener = event.target.closest('[data-open]');
+            if (opener) {
+                editingId = opener.dataset.open;
+                render();
+                window.scrollTo(0, 0);
+                return;
+            }
+            const card = event.target.closest('.work');
+            if (!card) return;
+            const work = works.find((item) => String(item.id) === card.dataset.id);
+            if (!work) return;
+            const orderButton = event.target.closest('.page-order button[data-action]');
+            const addButton = event.target.closest('[data-add-page]');
+            if (orderButton || addButton) {
+                snapshotTitles();
+                if (orderButton) applyOrderAction(pageIds(work), orderButton.dataset.action, Number(orderButton.dataset.id));
+                if (addButton) {
+                    const id = Number(addButton.dataset.addPage);
+                    const ids = pageIds(work);
+                    if (!ids.includes(id)) ids.push(id);
+                }
+                renderWorks();
+                return;
+            }
+            if (event.target.classList.contains('save-pages')) {
+                const title = card.querySelector('.work-title').value.trim();
+                const sheetIds = pageIds(work).slice();
+                if (!title || !sheetIds.length) {
+                    msg.textContent = '请填写曲目名称，并至少保留一页。';
+                    return;
+                }
+                const data = await api(`/api/works/${work.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, sheet_ids: sheetIds })
+                });
+                msg.textContent = data && data.code === 200 ? '页序已保存' : ((data && data.msg) || '保存失败');
+                await loadAll();
+                return;
+            }
+            if (event.target.classList.contains('delete-work')) {
+                if (!confirm('删除曲目只移走页的归属和伴奏，不删除乐谱图片。')) return;
+                const data = await api(`/api/works/${work.id}`, { method: 'DELETE' });
+                msg.textContent = data && data.code === 200 ? '曲目已删除' : ((data && data.msg) || '删除失败');
+                if (data && data.code === 200) editingId = null;
+                await loadAll();
+                return;
+            }
+            if (event.target.classList.contains('back-list')) {
+                delete work._pageIds;
+                delete work._title;
+                editingId = null;
+                render();
+                return;
+            }
+            const defaultId = event.target.dataset.default;
+            if (defaultId) {
+                const data = await api(`/api/works/${work.id}/accompaniments/${defaultId}/default`, { method: 'PUT' });
+                msg.textContent = data && data.code === 200 ? '已设为默认伴奏' : ((data && data.msg) || '设置失败');
+                await loadAll();
+                return;
+            }
+            const deleteId = event.target.dataset.deleteAcc;
+            if (deleteId) {
+                const data = await api(`/api/accompaniments/${deleteId}`, { method: 'DELETE' });
+                msg.textContent = data && data.code === 200 ? '伴奏已删除' : ((data && data.msg) || '删除失败');
+                await loadAll();
+            }
+        });
+
+        list.addEventListener('submit', async (event) => {
+            const form = event.target.closest('.upload-acc');
+            if (!form) return;
+            event.preventDefault();
+            const card = form.closest('.work');
+            const file = form.file.files[0];
+            if (!form.title.value.trim() || !file) {
+                msg.textContent = '请填写版本名并选择音频文件。';
+                return;
+            }
+            const body = new FormData();
+            body.append('title', form.title.value.trim());
+            body.append('file', file);
+            body.append('is_default', form.is_default.checked ? '1' : '0');
+            const data = await api(`/api/works/${card.dataset.id}/accompaniments`, { method: 'POST', body });
+            msg.textContent = data && data.code === 200 ? '伴奏已上传' : ((data && data.msg) || '上传失败');
+            await loadAll();
+        });
+
+        loadAll().catch((error) => {
+            msg.textContent = '加载失败';
+            console.error(error);
+        });
+    </script>
+</body>
+</html>

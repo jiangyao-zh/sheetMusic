@@ -225,6 +225,7 @@ export default {
       const heightCap = Math.round(frameW * 1.35);
       if (frameH > heightCap) frameH = heightCap;
       frameH = Math.max(72, Math.round(frameH * 1.3));
+      if (rows === 1) frameH = Math.max(72, Math.round(frameH * 0.5));
       return {
         cardWidth: frameW,
         cardHeight: frameH,
@@ -408,10 +409,8 @@ export default {
       if (syncedImages && syncedImages.length) {
         const refreshed = await refreshMetronomeSettings(syncedImages);
         this.baseImages = refreshed;
+        this.orderIds = refreshed.map((x) => x.id);
         replaceLocalSyncedImages(refreshed);
-        if (!this.orderIds.length) {
-          this.orderIds = refreshed.map((x) => x.id);
-        }
       } else {
         // 无本地数据时，从远程API加载
         const localSheets = getFlatImagesFromStatic();
@@ -426,6 +425,7 @@ export default {
       try {
         const refreshed = await refreshMetronomeSettings(this.baseImages);
         this.baseImages = refreshed;
+        this.orderIds = refreshed.map((x) => x.id);
         if (getLocalSyncedImages()) {
           replaceLocalSyncedImages(refreshed);
         }
@@ -490,7 +490,7 @@ export default {
           this.syncBtnFocused = false;
         }
         this.syncProgress = '';
-        uni.showToast({ title: `同步完成，共${images.length}张`, icon: 'success', duration: 1500 });
+        uni.showToast({ title: `同步完成，共${images.length}首`, icon: 'success', duration: 1500 });
       } catch (e) {
         console.error('[Sync] 同步失败:', e);
         this.syncProgress = '';
@@ -578,6 +578,16 @@ export default {
         return;
       }
       this.unbindKeys();
+      if (Array.isArray(item.pages) && item.pages.length) {
+        uni.setStorageSync('sheet_flat_list', JSON.stringify(item.pages));
+        uni.setStorageSync('sheet_work_audio', JSON.stringify({
+          workId: item.id,
+          accompaniments: item.accompaniments || [],
+        }));
+        uni.navigateTo({ url: '/pages/score-preview/index?index=0' });
+        return;
+      }
+      try { uni.removeStorageSync('sheet_work_audio'); } catch (e) { /* 旧列表没有伴奏 */ }
       uni.setStorageSync('sheet_flat_list', JSON.stringify(this.displayImages));
       uni.navigateTo({
         url: `/pages/score-preview/index?index=${this.focusedIndex}`

@@ -186,6 +186,10 @@
             padding-bottom: 2rem;
         }
 
+        .card.work-card {
+            border-color: color-mix(in oklch, var(--brand) 42%, var(--border));
+        }
+
         .card {
             background: var(--bg-elevated);
             border: 1px solid var(--border);
@@ -702,9 +706,10 @@
         <div class="header-inner">
             <div class="title-wrap">
                 <h1>乐谱库</h1>
-                <p>拖拽可调整顺序，点击编辑按钮可重命名</p>
+                <p>拖拽调整电视顺序。曲目和没编进曲目的乐谱排在一起。</p>
             </div>
             <div class="header-actions">
+                <a class="btn btn-ghost" href="/web/works.html" style="text-decoration:none;display:inline-flex;align-items:center;">曲目与伴奏</a>
                 <button class="btn btn-primary" id="uploadBtn" type="button">新增乐谱</button>
                 <button class="btn btn-ghost" id="logoutBtn" type="button">退出登录</button>
             </div>
@@ -825,6 +830,8 @@
         };
 
         let sheets = [];
+        let works = [];
+        let library = [];
         let isLoading = false;
         let isUploading = false;
         let draggedItem = null;
@@ -890,7 +897,47 @@
         }
 
         function updateCountText() {
-            sheetCount.textContent = `已加载 ${sheets.length} 份乐谱`;
+            const workCount = library.filter((item) => item.kind === 'work').length;
+            const looseCount = library.length - workCount;
+            sheetCount.textContent = workCount
+                ? `曲目 ${workCount} 首，单页 ${looseCount} 份`
+                : `已加载 ${library.length} 份乐谱`;
+        }
+
+        function rebuildLibrary() {
+            const used = new Set();
+            works.forEach((work) => {
+                (work.pages || []).forEach((page) => used.add(page.id));
+            });
+            const items = [];
+            works.forEach((work) => {
+                const pages = work.pages || [];
+                if (!pages.length) return;
+                const cover = sheets.find((sheet) => sheet.id === pages[0].id) || pages[0];
+                items.push({
+                    kind: 'work',
+                    id: work.id,
+                    sort_order: Number(work.sort_order) || 0,
+                    title: work.title,
+                    thumb: cover.thumb_path || cover.file_path || '',
+                    meta: `曲目 · ${pages.length} 页`,
+                    sheet: cover
+                });
+            });
+            sheets.forEach((sheet) => {
+                if (used.has(sheet.id)) return;
+                items.push({
+                    kind: 'sheet',
+                    id: sheet.id,
+                    sort_order: Number(sheet.sort_order) || 0,
+                    title: sheet.title,
+                    thumb: sheet.thumb_path || '',
+                    meta: `${getBpm(sheet)} BPM · ${formatTimeSignature(sheet)}`,
+                    sheet
+                });
+            });
+            items.sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+            library = items;
         }
 
         function createFallbackSvg() {
@@ -917,20 +964,25 @@
 
         async function loadSheets() {
             setLoading(true);
-            const data = await apiFetch('/api/sheets');
+            const [sheetRes, workRes] = await Promise.all([
+                apiFetch('/api/sheets'),
+                apiFetch('/api/works')
+            ]);
             setLoading(false);
 
-            if (!data) return;
+            if (!sheetRes) return;
 
-            if (data.code === 200) {
-                sheets = data.data || [];
+            if (sheetRes.code === 200) {
+                sheets = sheetRes.data || [];
+                works = (workRes && workRes.code === 200 && workRes.data) || [];
+                rebuildLibrary();
                 updateCountText();
                 renderGrid();
-                if (sheets.length === 0) {
+                if (library.length === 0) {
                     renderEmptyState();
                 }
             } else {
-                showToast(data.msg || '加载失败', 'error');
+                showToast(sheetRes.msg || '加载失败', 'error');
             }
         }
 
@@ -942,24 +994,26 @@
 
             grid.innerHTML = '';
 
-            if (!sheets.length) {
+            if (!library.length) {
                 renderEmptyState();
                 return;
             }
 
-            sheets.forEach((sheet, index) => {
+            library.forEach((item, index) => {
+                const sheet = item.sheet || {};
                 const card = document.createElement('div');
-                card.className = 'card';
+                card.className = item.kind === 'work' ? 'card work-card' : 'card';
                 card.draggable = true;
-                card.dataset.id = sheet.id;
+                card.dataset.id = item.id;
+                card.dataset.kind = item.kind;
                 card.dataset.index = index;
 
                 const thumbWrap = document.createElement('div');
                 thumbWrap.className = 'thumb-wrap';
 
                 const img = document.createElement('img');
-                img.src = sheet.thumb_path;
-                img.alt = `${sheet.title || '乐谱'} 预览图`;
+                img.src = item.thumb;
+                img.alt = `${item.title || '乐谱'} 预览图`;
                 img.loading = 'lazy';
                 img.decoding = 'async';
                 img.onerror = () => {
@@ -974,19 +1028,21 @@
                 const title = document.createElement('p');
                 title.className = 'card-title';
                 title.innerHTML = `<span class="title-main"></span><span class="title-bpm"></span>`;
-                title.querySelector('.title-main').textContent = sheet.title;
-                title.querySelector('.title-bpm').textContent = `${getBpm(sheet)} BPM · ${formatTimeSignature(sheet)}`;
-                title.title = formatDisplayTitle(sheet);
+                title.querySelector('.title-main').textContent = item.title;
+                title.querySelector('.title-bpm').textContent = item.meta;
+                title.title = item.kind === 'work' ? item.title : formatDisplayTitle(sheet);
 
-                const renameBtn = document.createElement('button');
-                renameBtn.type = 'button';
-                renameBtn.className = 'btn-icon';
-                renameBtn.title = '重命名';
-                renameBtn.setAttribute('aria-label', '重命名乐谱');
-                renameBtn.textContent = '✎';
-                renameBtn.addEventListener('click', () => renameSheet(sheet.id));
-
-                cardHead.append(title, renameBtn);
+                cardHead.append(title);
+                if (item.kind === 'sheet') {
+                    const renameBtn = document.createElement('button');
+                    renameBtn.type = 'button';
+                    renameBtn.className = 'btn-icon';
+                    renameBtn.title = '重命名';
+                    renameBtn.setAttribute('aria-label', '重命名乐谱');
+                    renameBtn.textContent = '✎';
+                    renameBtn.addEventListener('click', () => renameSheet(sheet.id));
+                    cardHead.append(renameBtn);
+                }
 
                 const cardBody = document.createElement('div');
                 cardBody.className = 'card-body';
@@ -1025,7 +1081,8 @@
                 viewBtn.setAttribute('aria-label', '查看');
                 viewBtn.addEventListener('click', () => openPreview(sheet));
 
-                actions.append(upBtn, downBtn, viewBtn, delBtn);
+                actions.append(upBtn, downBtn, viewBtn);
+                if (item.kind === 'sheet') actions.append(delBtn);
                 cardBody.append(actions);
                 card.append(cardHead, thumbWrap, cardBody);
 
@@ -1362,13 +1419,17 @@
             if (Number.isNaN(draggedIdx) || Number.isNaN(targetIdx) || draggedIdx === targetIdx) {
                 return;
             }
-            const temp = sheets[draggedIdx];
-            sheets.splice(draggedIdx, 1);
-            sheets.splice(targetIdx, 0, temp);
+            const temp = library[draggedIdx];
+            library.splice(draggedIdx, 1);
+            library.splice(targetIdx, 0, temp);
 
-            for (let i = 0; i < sheets.length; i++) {
-                sheets[i].sort_order = i;
-                const data = await apiFetch(`/api/sheets/${sheets[i].id}/sort`, {
+            for (let i = 0; i < library.length; i++) {
+                library[i].sort_order = i;
+                const item = library[i];
+                const url = item.kind === 'work'
+                    ? `/api/works/${item.id}/sort`
+                    : `/api/sheets/${item.id}/sort`;
+                const data = await apiFetch(url, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sort_order: i })
@@ -1389,7 +1450,7 @@
         }
 
         async function moveDown(index) {
-            if (index === sheets.length - 1) return;
+            if (index === library.length - 1) return;
             await swapAndSave(index, index + 1);
         }
 

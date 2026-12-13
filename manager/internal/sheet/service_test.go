@@ -125,3 +125,51 @@ func TestService_UpdateMetronome(t *testing.T) {
 	err = svc.UpdateMetronome(99, 90, 4, 4)
 	assert.Error(t, err)
 }
+
+func TestService_ListExternalWorksGroupsPages(t *testing.T) {
+	repo := NewMockRepository()
+	svc := NewService(repo)
+	assert.NoError(t, repo.CreateSheet(&Sheet{Title: "p1", FilePath: "/a.jpg", BPM: 80, BeatNumerator: 4, BeatDenominator: 4, SortOrder: 5}))
+	assert.NoError(t, repo.CreateSheet(&Sheet{Title: "p2", FilePath: "/b.jpg", BPM: 90, BeatNumerator: 3, BeatDenominator: 4, SortOrder: 8}))
+	assert.NoError(t, repo.CreateSheet(&Sheet{Title: "solo", FilePath: "/c.jpg", BPM: 60, BeatNumerator: 4, BeatDenominator: 4, SortOrder: 1}))
+
+	detail, err := svc.CreateWork("练习曲", []int{1, 2})
+	assert.NoError(t, err)
+	assert.Len(t, detail.Pages, 2)
+	assert.Equal(t, 5, detail.SortOrder)
+
+	assert.NoError(t, repo.CreateAccompaniment(&Accompaniment{
+		WorkID: detail.ID, Title: "钢琴", FilePath: "/public/uploads/accompaniments/a.mp3", IsDefault: true,
+	}))
+
+	works, err := svc.ListExternalWorks()
+	assert.NoError(t, err)
+	assert.Len(t, works, 2)
+	assert.Equal(t, "solo", works[0].Title)
+	assert.Equal(t, 5, works[1].SortOrder)
+
+	var grouped, loose *WorkExternal
+	for i := range works {
+		if works[i].ID == "work-"+itoa(detail.ID) {
+			grouped = &works[i]
+		}
+		if works[i].Title == "solo" {
+			loose = &works[i]
+		}
+	}
+	if assert.NotNil(t, grouped) {
+		assert.Len(t, grouped.Pages, 2)
+		assert.Equal(t, "p1", grouped.Pages[0].Title)
+		assert.Len(t, grouped.Accompaniments, 1)
+		assert.True(t, grouped.Accompaniments[0].IsDefault)
+	}
+	if assert.NotNil(t, loose) {
+		assert.Len(t, loose.Pages, 1)
+		assert.Empty(t, loose.Accompaniments)
+	}
+
+	assert.NoError(t, svc.UpdateWorkSort(detail.ID, 0))
+	updated, err := svc.UpdateWork(detail.ID, "练习曲", []int{1, 2})
+	assert.NoError(t, err)
+	assert.Equal(t, 0, updated.SortOrder)
+}

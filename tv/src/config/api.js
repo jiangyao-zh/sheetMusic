@@ -26,5 +26,6 @@ export function getTvDeviceSecret() {
 }
 
 export const API_ENDPOINTS = {
-  SHEETS_EXTERNAL: '/api/sheets/external'
+  SHEETS_EXTERNAL: '/api/sheets/external',
+  WORKS_EXTERNAL: '/api/works/external'
 };

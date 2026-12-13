@@ -11,11 +11,10 @@ import {
   parseRemoteSheetId,
 } from '@/src/utils/metronome';
 
-function mapRemoteSheet(item, baseUrl) {
+function mapRemotePage(item, baseUrl) {
   return applyMetronomeFields({
     id: `sheet-${item.id}`,
     title: item.title || `乐谱 ${item.id}`,
-    // 后端已不压缩图片，thumbUrl 即为原图，直接使用
     src: `${baseUrl}${item.thumbUrl}`,
     uploadTime: item.uploadTime,
     updatedAt: item.updatedAt,
@@ -24,46 +23,76 @@ function mapRemoteSheet(item, baseUrl) {
     bpm: item.bpm,
     beatsPerBar: item.beat_numerator ?? item.beatNumerator,
     beatDenominator: item.beat_denominator ?? item.beatDenominator,
-  })
+  });
+}
+
+function mapRemoteWork(item, baseUrl) {
+  const pages = (Array.isArray(item.pages) ? item.pages : []).map((page) => mapRemotePage(page, baseUrl));
+  const accompaniments = (Array.isArray(item.accompaniments) ? item.accompaniments : []).map((acc) => ({
+    id: acc.id,
+    title: acc.title || '伴奏',
+    src: acc.fileUrl ? `${baseUrl}${acc.fileUrl}` : '',
+    isDefault: !!(acc.isDefault || acc.is_default),
+  }));
+  const cover = pages[0] || {};
+  return applyMetronomeFields({
+    id: item.id,
+    title: item.title || cover.title || '曲目',
+    src: cover.src || '',
+    uploadTime: cover.uploadTime,
+    updatedAt: cover.updatedAt,
+    type: 'remote',
+    pages,
+    accompaniments,
+  }, {
+    bpm: cover.bpm,
+    beatsPerBar: cover.beatsPerBar,
+    beatDenominator: cover.beatDenominator,
+  });
+}
+
+function requestJson(url) {
+  return new Promise((resolve, reject) => {
+    uni.request({
+      url,
+      method: 'GET',
+      timeout: 10000,
+      success: (res) => {
+        if (res.statusCode === 200) resolve(res.data);
+        else reject(new Error(`HTTP ${res.statusCode}`));
+      },
+      fail: (err) => reject(err),
+    });
+  });
 }
 
 /**
  * 获取乐谱列表（外部接口，无需鉴权）
  * @returns {Promise<Array>} 乐谱列表
  */
-export async function fetchSheetList() {
+export async function fetchWorkList() {
   const baseUrl = getApiHost();
-  const url = `${baseUrl}${API_ENDPOINTS.SHEETS_EXTERNAL}`;
-
+  const url = `${baseUrl}${API_ENDPOINTS.WORKS_EXTERNAL}`;
   try {
-    const response = await new Promise((resolve, reject) => {
-      uni.request({
-        url: url,
-        method: 'GET',
-        timeout: 10000,
-        success: (res) => {
-          if (res.statusCode === 200) {
-            resolve(res.data);
-          } else {
-            reject(new Error(`HTTP ${res.statusCode}`));
-          }
-        },
-        fail: (err) => {
-          reject(err);
-        }
-      });
-    });
-
+    const response = await requestJson(url);
     if (response && response.code === 200 && Array.isArray(response.data)) {
-      return response.data.map((item) => mapRemoteSheet(item, baseUrl));
+      return response.data.map((item) => mapRemoteWork(item, baseUrl));
     }
-
-    console.warn('[SheetAPI] 接口返回格式异常:', response);
+    console.warn('[SheetAPI] 曲目接口返回格式异常:', response);
     return [];
   } catch (error) {
-    console.error('[SheetAPI] 获取乐谱列表失败:', error);
+    console.error('[SheetAPI] 获取曲目列表失败:', error);
     return [];
   }
+}
+
+export async function fetchSheetList() {
+  const works = await fetchWorkList();
+  const pages = [];
+  works.forEach((work) => {
+    (work.pages || []).forEach((page) => pages.push(page));
+  });
+  return pages;
 }
 
 /**
@@ -73,12 +102,39 @@ export async function fetchSheetList() {
  */
 export async function getMergedSheetList(localSheets = []) {
   try {
-    const remoteSheets = await fetchSheetList();
-    return remoteSheets.concat(localSheets);
+    const works = await fetchWorkList();
+    return works.concat(localSheets || []);
   } catch (error) {
     console.error('[SheetAPI] 合并乐谱列表失败:', error);
     return localSheets;
   }
+}
+
+function mergePageMetronome(local, remote) {
+  if (!remote) return local;
+  const localTs = Number(local.localMetronomeUpdatedAt) || 0;
+  const remoteTs = Date.parse(remote.updatedAt || '') || 0;
+  if (localTs && localTs >= remoteTs) return local;
+  const next = applyMetronomeFields({ ...local }, {
+    bpm: remote.bpm,
+    beatsPerBar: remote.beatsPerBar,
+    beatDenominator: remote.beatDenominator,
+  });
+  delete next.localMetronomeUpdatedAt;
+  return next;
+}
+
+function mergeAccompaniments(localAccs, remoteAccs) {
+  if (!Array.isArray(remoteAccs)) return localAccs || [];
+  const localById = {};
+  (localAccs || []).forEach((acc) => {
+    localById[acc.id] = acc;
+  });
+  return remoteAccs.map((remote) => {
+    const local = localById[remote.id];
+    const keepLocal = local && local.src && !/^https?:/i.test(String(local.src));
+    return keepLocal ? { ...remote, src: local.src } : remote;
+  });
 }
 
 /**
@@ -86,31 +142,70 @@ export async function getMergedSheetList(localSheets = []) {
  * @param {Array} localSheets
  * @returns {Promise<Array>}
  */
+function preferLocalSrc(cached, remoteSrc) {
+  const src = cached && cached.src && !/^https?:/i.test(String(cached.src)) ? cached.src : '';
+  return src || remoteSrc;
+}
+
 export async function refreshMetronomeSettings(localSheets = []) {
-  if (!Array.isArray(localSheets) || !localSheets.length) return localSheets || [];
+  if (!Array.isArray(localSheets)) return [];
   try {
-    const remoteSheets = await fetchSheetList();
-    if (!remoteSheets.length) return localSheets;
-    const byId = {};
-    remoteSheets.forEach((item) => {
-      byId[item.id] = item;
-    });
-    return localSheets.map((local) => {
-      const remote = byId[local.id];
-      if (!remote) return local;
-      const localTs = Number(local.localMetronomeUpdatedAt) || 0;
-      const remoteTs = Date.parse(remote.updatedAt || '') || 0;
-      // 本地刚调整且尚未被后台追上时，保留本地节拍，避免被旧值覆盖
-      if (localTs && localTs >= remoteTs) {
-        return local;
-      }
-      const next = applyMetronomeFields({ ...local }, {
-        bpm: remote.bpm,
-        beatsPerBar: remote.beatsPerBar,
-        beatDenominator: remote.beatDenominator,
+    const remoteWorks = await fetchWorkList();
+    if (!remoteWorks.length) return localSheets;
+    const isWorkList = localSheets.some((item) => item && Array.isArray(item.pages));
+    if (!isWorkList) {
+      const remotePageById = {};
+      remoteWorks.forEach((work) => {
+        (work.pages || []).forEach((page) => {
+          remotePageById[page.id] = page;
+        });
       });
-      delete next.localMetronomeUpdatedAt;
-      return next;
+      return localSheets.map((local) => {
+        if (!local) return local;
+        const remote = remotePageById[local.id];
+        const merged = mergePageMetronome({ ...local }, remote);
+        const localSrc = local.src && !/^https?:/i.test(String(local.src)) ? local.src : '';
+        if (!localSrc) return merged;
+        return { ...merged, src: localSrc, type: 'local' };
+      });
+    }
+    const pageById = {};
+    const workById = {};
+    localSheets.forEach((local) => {
+      if (!local) return;
+      if (Array.isArray(local.pages)) {
+        workById[local.id] = local;
+        local.pages.forEach((page) => {
+          if (page) pageById[page.id] = page;
+        });
+      } else {
+        pageById[local.id] = local;
+      }
+    });
+    return remoteWorks.map((remote) => {
+      const local = workById[remote.id];
+      const pages = (remote.pages || []).map((page) => {
+        const cached = pageById[page.id];
+        const next = {
+          ...page,
+          src: preferLocalSrc(cached, page.src),
+          type: cached && preferLocalSrc(cached, '') ? 'local' : page.type,
+          localMetronomeUpdatedAt: cached && cached.localMetronomeUpdatedAt,
+        };
+        return mergePageMetronome(next, page);
+      });
+      const cover = pages[0] || {};
+      return applyMetronomeFields({
+        ...remote,
+        pages,
+        src: cover.src || remote.src,
+        type: cover.type || remote.type,
+        accompaniments: mergeAccompaniments(local && local.accompaniments, remote.accompaniments),
+      }, {
+        bpm: cover.bpm,
+        beatsPerBar: cover.beatsPerBar,
+        beatDenominator: cover.beatDenominator,
+      });
     });
   } catch (error) {
     console.error('[SheetAPI] 刷新节拍设置失败:', error);

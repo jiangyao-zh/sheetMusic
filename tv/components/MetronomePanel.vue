@@ -11,7 +11,7 @@
 <template>
   <view v-if="visible" class="panel">
     <text class="panel-eyebrow">METRONOME</text>
-    <text class="panel-title">节拍器设置</text>
+    <text class="panel-title">设置</text>
     <view class="row" :class="{ active: activeIndex === 0 }">
       <text class="label">BPM</text>
       <text class="value">{{ bpm }}</text>
@@ -28,19 +28,24 @@
       <text class="label">节拍器</text>
       <text class="value action">{{ enabled ? "停止" : "启动" }}</text>
     </view>
+    <view class="row" :class="{ active: activeIndex === 4 }">
+      <text class="label">伴奏</text>
+      <text class="value">{{ accompanimentLabel }}</text>
+    </view>
   </view>
 </template>
 
 <script>
 export default {
-  emits: ["toggle", "bpmDown", "bpmUp", "beatDown", "beatUp", "beatDenDown", "beatDenUp", "close"],
+  emits: ["toggle", "bpmDown", "bpmUp", "beatDown", "beatUp", "beatDenDown", "beatDenUp", "accPrev", "accNext", "accToggle", "close"],
   props: {
     visible: { type: Boolean, default: false },
     activeIndex: { type: Number, default: 0 },
     bpm: { type: Number, default: 80 },
     beatsPerBar: { type: Number, default: 4 },
     beatDenominator: { type: Number, default: 4 },
-    enabled: { type: Boolean, default: false }
+    enabled: { type: Boolean, default: false },
+    accompanimentLabel: { type: String, default: "无" }
   }
 };
 </script>

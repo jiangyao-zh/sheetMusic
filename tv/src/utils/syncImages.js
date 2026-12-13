@@ -11,7 +11,7 @@
  * 注意：_doc/ 是 APP 私有目录，无需额外存储权限
  */
 
-import { getApiHost, API_ENDPOINTS } from '@/src/config/api';
+import { fetchWorkList } from '@/src/api/sheetApi';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
 
 const SYNC_DIR = '_doc/sheet_images/';
@@ -25,38 +25,10 @@ function removeThumbPrefix(url) {
   return url.replace(/\/thumb_/g, '/');
 }
 
-/**
- * 从 API 获取乐谱列表
- */
-function fetchSheetListFromApi() {
-  const baseUrl = getApiHost();
-  const url = `${baseUrl}${API_ENDPOINTS.SHEETS_EXTERNAL}`;
-
-  return new Promise((resolve, reject) => {
-    uni.request({
-      url,
-      method: 'GET',
-      timeout: 15000,
-      success: (res) => {
-        if (res.statusCode === 200 && res.data && res.data.code === 200 && Array.isArray(res.data.data)) {
-          const items = res.data.data.map((item) => applyMetronomeFields({
-            id: `sheet-${item.id}`,
-            title: item.title || `乐谱 ${item.id}`,
-            remoteUrl: removeThumbPrefix(`${baseUrl}${item.thumbUrl}`),
-            uploadTime: item.uploadTime,
-          }, {
-            bpm: item.bpm,
-            beatsPerBar: item.beat_numerator ?? item.beatNumerator,
-            beatDenominator: item.beat_denominator ?? item.beatDenominator,
-          }));
-          resolve(items);
-        } else {
-          reject(new Error('[Sync] 接口返回格式异常'));
-        }
-      },
-      fail: (err) => reject(err)
-    });
-  });
+function localName(id, url) {
+  const clean = String(url || '').split('?')[0];
+  const base = clean.split('/').pop() || 'file';
+  return `${String(id).replace(/[^a-zA-Z0-9_-]/g, '_')}-${base}`;
 }
 
 /**
@@ -145,61 +117,68 @@ function downloadOneImage(remoteUrl, filename) {
 export async function syncAllImages(onProgress) {
   console.log('[Sync] 开始同步...');
 
-  // 1. 获取远程列表
-  const items = await fetchSheetListFromApi();
-  if (!items.length) {
+  const works = await fetchWorkList();
+  if (!works.length) {
     console.warn('[Sync] 远程列表为空');
     return [];
   }
-  console.log(`[Sync] 获取到 ${items.length} 张图片`);
 
-  // 2. 清空旧数据，确保目录存在
+  const tasks = [];
+  works.forEach((work) => {
+    (work.pages || []).forEach((page) => {
+      tasks.push({
+        id: page.id,
+        title: page.title,
+        url: removeThumbPrefix(page.src),
+        apply(localSrc) {
+          page.src = localSrc;
+          page.type = 'local';
+        },
+      });
+    });
+    (work.accompaniments || []).forEach((acc) => {
+      tasks.push({
+        id: `acc-${acc.id}`,
+        title: `${work.title} ${acc.title}`,
+        url: acc.src,
+        apply(localSrc) {
+          acc.src = localSrc;
+        },
+      });
+    });
+  });
+  console.log(`[Sync] 获取到 ${works.length} 首，${tasks.length} 个文件`);
+
   await ensureSyncDir();
   await clearSyncDir();
   console.log('[Sync] 已清空旧数据');
 
-  // 3. 逐个下载
-  const result = [];
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i];
-    // 从URL中提取文件名
-    const urlParts = item.remoteUrl.split('/');
-    const filename = urlParts[urlParts.length - 1] || `${item.id}.jpg`;
-
+  for (let i = 0; i < tasks.length; i++) {
+    const task = tasks[i];
     if (onProgress) {
-      onProgress({ current: i + 1, total: items.length, title: item.title });
+      onProgress({ current: i + 1, total: tasks.length, title: task.title });
     }
-
     try {
-      const localSrc = await downloadOneImage(item.remoteUrl, filename);
-      result.push(applyMetronomeFields({
-        id: item.id,
-        title: item.title,
-        src: localSrc,
-        uploadTime: item.uploadTime,
-        type: 'local'
-      }, {
-        bpm: item.bpm,
-        beatsPerBar: item.beatsPerBar,
-        beatDenominator: item.beatDenominator,
-      }));
-      console.log(`[Sync] (${i + 1}/${items.length}) ${item.title} ✓`);
+      const localSrc = await downloadOneImage(task.url, localName(task.id, task.url));
+      task.apply(localSrc);
+      console.log(`[Sync] (${i + 1}/${tasks.length}) ${task.title} ✓`);
     } catch (e) {
-      console.error(`[Sync] (${i + 1}/${items.length}) ${item.title} ✗`, e);
-      // 下载失败回退到远程URL
-      result.push(applyMetronomeFields({
-        id: item.id,
-        title: item.title,
-        src: item.remoteUrl,
-        uploadTime: item.uploadTime,
-        type: 'remote'
-      }, {
-        bpm: item.bpm,
-        beatsPerBar: item.beatsPerBar,
-        beatDenominator: item.beatDenominator,
-      }));
+      console.error(`[Sync] (${i + 1}/${tasks.length}) ${task.title} ✗`, e);
     }
   }
+
+  const result = works.map((work) => {
+    const cover = (work.pages && work.pages[0]) || {};
+    return applyMetronomeFields({
+      ...work,
+      src: cover.src || work.src,
+      type: 'local',
+    }, {
+      bpm: cover.bpm || work.bpm,
+      beatsPerBar: cover.beatsPerBar || work.beatsPerBar,
+      beatDenominator: cover.beatDenominator || work.beatDenominator,
+    });
+  });
 
   // 4. 保存同步元数据
   try {
@@ -254,17 +233,33 @@ export function updateLocalSyncedMetronome(sheetId, settings) {
   const beatDenominator = clampBeatPart(settings && settings.beatDenominator, 4);
   const localMetronomeUpdatedAt = Number(settings && settings.localMetronomeUpdatedAt) || Date.now();
 
+  const patchList = (list) => list.map((item) => {
+    if (item && Array.isArray(item.pages)) {
+      let changed = false;
+      const pages = item.pages.map((page) => {
+        if (page.id !== sheetId) return page;
+        changed = true;
+        const updated = applyMetronomeFields({ ...page }, { bpm, beatsPerBar, beatDenominator });
+        updated.localMetronomeUpdatedAt = localMetronomeUpdatedAt;
+        return updated;
+      });
+      if (!changed) return item;
+      const cover = pages[0] || {};
+      return applyMetronomeFields({ ...item, pages, src: cover.src || item.src }, {
+        bpm: cover.bpm,
+        beatsPerBar: cover.beatsPerBar,
+        beatDenominator: cover.beatDenominator,
+      });
+    }
+    if (item.id !== sheetId) return item;
+    const updated = applyMetronomeFields({ ...item }, { bpm, beatsPerBar, beatDenominator });
+    updated.localMetronomeUpdatedAt = localMetronomeUpdatedAt;
+    return updated;
+  });
+
   const synced = getLocalSyncedImages();
   if (synced && synced.length) {
-    let changed = false;
-    const next = synced.map((item) => {
-      if (item.id !== sheetId) return item;
-      changed = true;
-      const updated = applyMetronomeFields({ ...item }, { bpm, beatsPerBar, beatDenominator });
-      updated.localMetronomeUpdatedAt = localMetronomeUpdatedAt;
-      return updated;
-    });
-    if (changed) writeSyncedImages(next);
+    writeSyncedImages(patchList(synced));
   }
 
   try {
