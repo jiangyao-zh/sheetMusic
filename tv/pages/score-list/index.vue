@@ -13,7 +13,7 @@
       </view>
       <view class="top-actions">
         <text class="top-time">{{ statusTime }}</text>
-        <view class="sync-btn" :class="{ 'sync-btn-focused': syncBtnFocused }">
+        <view class="sync-btn" @click="showSyncConfirm">
           <text class="sync-text">{{ syncStatusText }}</text>
         </view>
       </view>
@@ -22,7 +22,7 @@
 
     <view v-if="displayImages.length === 0" class="empty">
       <text class="empty-title">舞台还空着</text>
-      <text class="empty-desc">请把乐谱放到 static/scores，或按同步拉取后台曲库。</text>
+      <text class="empty-desc">请把乐谱放到 static/scores，或按菜单键同步后台曲库。</text>
     </view>
 
     <view v-else class="gallery">
@@ -42,7 +42,7 @@
           :key="item.id"
           :id="`score-card-${index}`"
           class="frame-card"
-          :class="{ 'is-selected': index === focusedIndex && !syncBtnFocused }"
+          :class="{ 'is-selected': index === focusedIndex }"
           :style="{ width: cardWidth + 'px' }"
         >
           <view class="frame" :style="{ height: cardHeight + 'px' }">
@@ -57,7 +57,7 @@
     </view>
 
     <view class="foot">
-      <text class="hint">方向键选择 · 确认打开 · 首行上键同步</text>
+      <text class="hint">方向键选择 · 确认打开 · 菜单键同步</text>
       <view class="foot-meta">
         <text class="page-indicator">{{ focusedIndex + 1 }} / {{ displayImages.length || 0 }}</text>
         <view class="qr-dock">
@@ -89,6 +89,7 @@ const KEY_MAP = {
   39: 'right',
   40: 'down',
   66: 'enter',
+  82: 'menu',
   176: 'menu',
   96: 'enter',
   160: 'enter'
@@ -100,6 +101,7 @@ function resolveKey(evt) {
   }
   const byKey = (evt && evt.key) || '';
   if (byKey === 'Enter') return 'enter';
+  if (byKey === 'ContextMenu' || byKey === 'Menu') return 'menu';
   if (byKey === 'NumpadEnter') return 'enter';
   if (byKey === 'ArrowUp') return 'up';
   if (byKey === 'ArrowDown') return 'down';
@@ -111,6 +113,7 @@ function resolveKey(evt) {
   if (byKey === 'Right') return 'right';
   const byCode = (evt && evt.code) || '';
   if (byCode === 'NumpadEnter' || byCode === 'Enter') return 'enter';
+  if (byCode === 'ContextMenu') return 'menu';
   if (byCode === 'ArrowUp') return 'up';
   if (byCode === 'ArrowDown') return 'down';
   if (byCode === 'ArrowLeft') return 'left';
@@ -513,30 +516,30 @@ export default {
     },
     moveFocus(key) {
       const total = this.displayImages.length;
-      const cols = this.cols;
-      const rows = Math.max(1, this.rows);
-      const row = Math.floor(this.focusedIndex / cols);
-      const col = this.focusedIndex % cols;
-
-      if (key === 'up' && row === 0 && !this.syncBtnFocused) {
-        this.syncBtnFocused = true;
-        return;
-      }
-      if (this.syncBtnFocused) {
-        if (key === 'down') this.syncBtnFocused = false;
-        return;
-      }
       if (!total) return;
+      const cols = Math.max(1, this.cols);
+      const index = this.focusedIndex;
+      const row = Math.floor(index / cols);
+      const col = index % cols;
+      const rowCount = Math.max(1, Math.ceil(total / cols));
 
-      let nextRow = row;
-      let nextCol = col;
-      if (key === 'left') nextCol = Math.max(0, col - 1);
-      if (key === 'right') nextCol = Math.min(cols - 1, col + 1);
-      if (key === 'up') nextRow = Math.max(0, row - 1);
-      if (key === 'down') nextRow = Math.min(rows - 1, row + 1);
-      let next = nextRow * cols + nextCol;
+      if (key === 'left') {
+        this.focusedIndex = index <= 0 ? total - 1 : index - 1;
+        return;
+      }
+      if (key === 'right') {
+        this.focusedIndex = index >= total - 1 ? 0 : index + 1;
+        return;
+      }
+      if (key !== 'up' && key !== 'down') return;
+
+      const delta = key === 'up' ? -1 : 1;
+      let nextRow = row + delta;
+      if (nextRow < 0) nextRow = rowCount - 1;
+      if (nextRow >= rowCount) nextRow = 0;
+      let next = nextRow * cols + col;
       if (next >= total) next = total - 1;
-      this.focusedIndex = Math.max(0, next);
+      this.focusedIndex = next;
     },
     openFocused() {
       const item = this.displayImages[this.focusedIndex];
@@ -557,49 +560,30 @@ export default {
       });
     },
     onKeyDown(evt) {
+      if (evt && evt.type === 'keyup') return;
       const key = resolveKey(evt);
-      console.log('[onKeyDown] 按键事件触发:', {
-        key,
-        repeat: evt && evt.repeat,
-        modalVisible: this.modalVisible,
-        focusedIndex: this.focusedIndex,
-        syncBtnFocused: this.syncBtnFocused
-      });
-      
-      if (this.modalVisible) return;
-      if (evt && evt.repeat) return;
-      if (!key) return;
+      if (this.modalVisible || !key) return;
+      if ((key === 'enter' || key === 'menu') && evt && evt.repeat) return;
       const now = Date.now();
-      const evtType = (evt && evt.type) || 'native';
-      if (key === this.lastRemoteKey && now - this.lastRemoteAt < 140) {
-        console.log('[onKeyDown] 防抖过滤: 相同按键间隔过短');
-        return;
-      }
-      if (evtType === this.lastRemoteType && now - this.lastRemoteAt < 60) {
-        console.log('[onKeyDown] 防抖过滤: 相同事件类型间隔过短');
-        return;
-      }
+      const isNav = key === 'left' || key === 'right' || key === 'up' || key === 'down';
+      if (key === this.lastRemoteKey && now - this.lastRemoteAt < 110) return;
       this.lastRemoteKey = key;
       this.lastRemoteAt = now;
-      this.lastRemoteType = evtType;
-      if (key === 'enter') {
+      this.lastRemoteType = (evt && evt.type) || 'native';
+      if (key === 'menu') {
         evt.preventDefault && evt.preventDefault();
-        console.log('[onKeyDown] Enter键按下，判断状态:', {
-          syncBtnFocused: this.syncBtnFocused,
-          focusedIndex: this.focusedIndex,
-          willTrigger: this.syncBtnFocused ? 'showSyncConfirm' : 'openFocused'
-        });
-        if (this.syncBtnFocused) {
-          this.showSyncConfirm();
-        } else {
-          this.openFocused();
-        }
+        this.showSyncConfirm();
         return;
       }
-      if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
-        this.moveFocus(key);
+      if (key === 'enter') {
+        evt.preventDefault && evt.preventDefault();
+        this.openFocused();
+        return;
       }
-      evt.preventDefault && evt.preventDefault();
+      if (isNav) {
+        this.moveFocus(key);
+        evt.preventDefault && evt.preventDefault();
+      }
     }
   }
 };
