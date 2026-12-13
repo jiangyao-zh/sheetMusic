@@ -21,6 +21,23 @@ function walkDisableFocusHighlight(view, depth) {
   }
 }
 
+/** 不让 WebView 里的按钮参与遥控器焦点移动，避免确认键点到同步按钮。 */
+export function blockAndroidTvDescendantFocus() {
+  // #ifdef APP-PLUS
+  if (typeof plus === 'undefined' || !plus.android) return;
+  try {
+    const activity = plus.android.runtimeMainActivity();
+    if (!activity) return;
+    const decor = activity.getWindow().getDecorView();
+    // ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    plus.android.invoke(decor, 'setDescendantFocusability', 0x60000);
+    plus.android.invoke(decor, 'clearFocus');
+  } catch (e) {
+    // ignore
+  }
+  // #endif
+}
+
 /** 关闭 Android TV 默认焦点黄框 */
 export function disableAndroidTvFocusHighlight() {
   // #ifdef APP-PLUS

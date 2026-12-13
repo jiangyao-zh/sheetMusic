@@ -94,7 +94,6 @@ export default {
   padding: 16px 18px;
   background: rgba(18, 21, 26, 0.55);
   border: 1px solid transparent;
-  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
 .row.active {

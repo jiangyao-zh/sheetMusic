@@ -18,7 +18,7 @@
     <view class="right-section">
       <view class="sidebar-fest-mini">
         <text class="mini-lunar">农历 {{ lunarText }}</text>
-        <text v-if="holidayText" class="mini-holiday" :class="{ intl: holidaySource === 'international' }">{{ holidayText }}</text>
+        <text v-if="holidayText" class="mini-holiday">{{ holidayText }}</text>
         <text v-else class="mini-holiday muted">今日无节</text>
       </view>
 
@@ -37,18 +37,19 @@
       <view class="sidebar-panel metro-block">
         <view class="metro-header">
           <text class="section-label">METRONOME</text>
-          <text class="metro-status" :class="{ running: enabled }">{{ enabled ? '运行中' : '已停止' }}</text>
+          <text class="metro-status" :class="{ running: enabled }">{{ enabled ? '已启动' : '已停止' }}</text>
         </view>
 
         <view class="metro-bpm-row">
-          <view class="metro-icon">♩</view>
+          <view class="metro-icon">
+            <image class="metro-icon-img" src="/static/violin.png" mode="aspectFit" />
+          </view>
           <text class="bpm-value">{{ bpm }}</text>
           <text class="bpm-unit">BPM</text>
-        </view>
-
-        <view class="metro-sig-row">
-          <text class="sig-value">{{ beatsPerBar }}/{{ beatDenominator }}</text>
-          <text class="sig-label">TIME SIGNATURE</text>
+          <view class="sig-side">
+            <text class="sig-value">{{ beatsPerBar }}/{{ beatDenominator }}</text>
+            <text class="sig-label">TIME SIGNATURE</text>
+          </view>
         </view>
 
         <view class="beat-display">
@@ -61,24 +62,6 @@
             />
           </view>
           <text class="beat-caption">第 {{ currentBeatLabel }} 拍</text>
-        </view>
-
-        <view class="metro-actions">
-          <button
-            class="start-btn"
-            :class="{ running: enabled }"
-            size="mini"
-            @click="toggleMetronome"
-          >
-            {{ enabled ? '停止' : '开始' }}
-          </button>
-          <button
-            class="open-panel-btn"
-            size="mini"
-            @click="togglePanelByMouse"
-          >
-            {{ panelVisible ? '关闭' : '设置' }}
-          </button>
         </view>
       </view>
     </view>
@@ -169,6 +152,8 @@ export default {
       beatIndex: 0,
       imageLoadError: false,
       lastToggleAt: 0,
+      lastRemoteKey: '',
+      lastRemoteAt: 0,
       listenersBound: false,
       appKeyHandler: null,
       panelCloseLockUntil: 0,
@@ -219,20 +204,15 @@ export default {
     holidayText() {
       return this.calendarExtra.holidayText || '';
     },
-    holidaySource() {
-      return this.calendarExtra.holidaySource || '';
-    },
     currentBeatLabel() {
       return this.currentBeat > 0 ? this.currentBeat : 1;
     },
     currentTimeShort() {
       const date = new Date(this.now);
-      let h = date.getHours();
+      const h = String(date.getHours()).padStart(2, '0');
       const m = String(date.getMinutes()).padStart(2, '0');
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      h = h % 12;
-      if (h === 0) h = 12;
-      return `${h}:${m} ${ampm}`;
+      const s = String(date.getSeconds()).padStart(2, '0');
+      return `${h}:${m}:${s}`;
     },
     chineseDateText() {
       const date = new Date(this.now);
@@ -369,16 +349,21 @@ export default {
     },
     startTimeClock() {
       this.stopTimeClock();
-      this.now = Date.now();
-      this.timeClockTimer = setInterval(() => {
+      const tick = () => {
         this.now = Date.now();
-      }, 1000);
+      };
+      tick();
+      const delay = 1000 - (Date.now() % 1000);
+      this.timeClockTimer = setTimeout(() => {
+        tick();
+        this.timeClockTimer = setInterval(tick, 1000);
+      }, delay);
     },
     stopTimeClock() {
-      if (this.timeClockTimer) {
-        clearInterval(this.timeClockTimer);
-        this.timeClockTimer = null;
-      }
+      if (!this.timeClockTimer) return;
+      clearTimeout(this.timeClockTimer);
+      clearInterval(this.timeClockTimer);
+      this.timeClockTimer = null;
     },
     initViewport() {
       const box = readTvViewport({ width: this.screenWidth, height: this.screenHeight });
@@ -573,7 +558,7 @@ export default {
     },
     toggleMetronome() {
       const now = Date.now();
-      if (now - this.lastToggleAt < 220) return;
+      if (now - this.lastToggleAt < 400) return;
       this.lastToggleAt = now;
       if (this.enabled) this.stopMetronome(); else this.startMetronome();
     },
@@ -709,13 +694,6 @@ export default {
     },
     onImageLoad() { this.imageLoadError = false; },
     onImageError() { this.imageLoadError = true; },
-    togglePanelByMouse() {
-      if (this.panelVisible) {
-        this.closePanelSafely();
-      } else {
-        this.openPanelSafely();
-      }
-    },
     openPanelSafely() {
       this.panelVisible = true;
       this.panelIndex = 0;
@@ -727,6 +705,11 @@ export default {
       this.panelCloseLockUntil = Date.now() + 800;
       this.navBlockUntil = Date.now() + 900;
       this.flushMetronomePersist();
+    },
+    stopRemoteEvent(evt) {
+      if (!evt) return;
+      evt.preventDefault && evt.preventDefault();
+      evt.stopPropagation && evt.stopPropagation();
     },
     updatePanelByKey(key) {
       if (key === 'up') { this.panelIndex = Math.max(0, this.panelIndex - 1); return; }
@@ -751,19 +734,24 @@ export default {
       }
     },
     onKeyDown(evt) {
-      if (evt && evt.repeat) return;
+      if (evt && evt.type === 'keyup') return;
       const key = resolveKey(evt);
       if (!key) return;
-      
-      if (this.panelVisible) {
-        evt && evt.preventDefault && evt.preventDefault();
-        evt && evt.stopPropagation && evt.stopPropagation();
-      }
       const now = Date.now();
-      if (!this.panelVisible && now < this.panelCloseLockUntil) {
-        evt.preventDefault && evt.preventDefault();
+      const isRepeat = !!(evt && evt.repeat);
+      const panelStep = this.panelVisible && (key === 'up' || key === 'down');
+      // 同一次按键会从页面和系统各来一次。方向键只合并这一对，避免跳行；
+      // 设置面板里按住上下键时按重复节奏逐行移动。
+      const gap = panelStep ? (isRepeat ? 80 : 36) : (key === 'enter' || key === 'menu' || key === 'back' ? 400 : 36);
+      if (key === this.lastRemoteKey && now - this.lastRemoteAt < gap) {
+        this.stopRemoteEvent(evt);
         return;
       }
+      if (isRepeat && !panelStep) return;
+      this.lastRemoteKey = key;
+      this.lastRemoteAt = now;
+      this.stopRemoteEvent(evt);
+      if (!this.panelVisible && now < this.panelCloseLockUntil) return;
 
       if (this.panelVisible) {
         this.updatePanelByKey(key);
@@ -783,7 +771,7 @@ export default {
       else if (key === 'down') { evt.preventDefault && evt.preventDefault(); this.adjustBpm(-1); }
       else if (key === 'enter') {
         evt.preventDefault && evt.preventDefault();
-        this.openPanelSafely();
+        this.toggleMetronome();
       }
       else if (key === 'menu') { evt.preventDefault && evt.preventDefault(); this.openPanelSafely(); }
       else if (key === 'back') {
@@ -810,7 +798,7 @@ export default {
   --sn-ink: #f2f4f2;
   --sn-muted: #8b949e;
   --sn-line: rgba(232, 235, 232, 0.12);
-  --sidebar-w: min(440px, 34vw);
+  --sidebar-w: 22%;
   overflow: hidden;
   display: flex;
   flex-direction: row;
@@ -869,7 +857,7 @@ export default {
   height: auto;
   align-self: stretch;
   min-height: 0;
-  padding: 0 4px 0 28px;
+  padding: 0 2px 0 16px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -882,27 +870,24 @@ export default {
 }
 .sidebar-fest-mini {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  margin-bottom: 8px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  margin-bottom: 22px;
   text-align: right;
   flex-shrink: 0;
 }
-.mini-lunar {
-  font-size: 15px;
+.mini-lunar,
+.mini-holiday {
+  font-size: 13px;
   color: var(--sn-ink);
   font-weight: 600;
   letter-spacing: 0.4px;
+  white-space: nowrap;
 }
 .mini-holiday {
-  margin-top: 8px;
-  font-size: 14px;
-  color: var(--sn-gold);
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-.mini-holiday.intl {
-  color: rgba(47, 111, 106, 0.95);
+  margin-left: 10px;
 }
 .mini-holiday.muted {
   color: var(--sn-muted);
@@ -912,8 +897,8 @@ export default {
   flex: 0 0 auto;
   min-width: 0;
   box-sizing: border-box;
-  padding: 16px 0 18px;
-  margin-bottom: 6px;
+  padding: 28px 0 26px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--sn-line);
   background: transparent;
 }
@@ -927,8 +912,8 @@ export default {
 }
 .section-label {
   display: block;
-  font-size: 13px;
-  letter-spacing: 2.5px;
+  font-size: 11px;
+  letter-spacing: 1.6px;
   color: var(--sn-muted);
   font-weight: 700;
   margin-bottom: 12px;
@@ -980,9 +965,9 @@ export default {
 }
 .current-time {
   display: block;
-  font-size: clamp(32px, 4.6vh, 48px);
+  font-size: clamp(22px, 2.8vh, 30px);
   font-weight: 700;
-  color: #fff;
+  color: var(--sn-gold);
   letter-spacing: 0.5px;
   text-align: left;
   line-height: 1.05;
@@ -991,43 +976,48 @@ export default {
 .current-date-cn {
   display: block;
   margin-top: 10px;
-  font-size: 18px;
+  font-size: 14px;
   color: var(--sn-muted);
   text-align: left;
   line-height: 1.2;
 }
 .sheet-title {
   display: block;
-  max-height: 2.7em;
+  max-height: none;
   overflow: hidden;
-  color: #fff;
-  font-size: 24px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--sn-gold);
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.35;
-  word-break: break-word;
+  word-break: keep-all;
 }
 .page-info {
   display: block;
   margin-top: 10px;
   color: var(--sn-muted);
-  font-size: 16px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .metro-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 16px;
 }
 .metro-header .section-label {
   margin-bottom: 0;
 }
 .metro-status {
-  color: var(--sn-muted);
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--sn-ink);
+  font-size: 12px;
+  font-weight: 700;
 }
 .metro-status.running {
-  color: var(--sn-gold);
+  color: #3dbe6e;
 }
 .metro-bpm-row {
   display: flex;
@@ -1038,63 +1028,75 @@ export default {
   margin-right: 16px;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(242, 244, 242, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
-  color: #fff;
   flex-shrink: 0;
+  background: transparent;
+}
+.metro-icon-img {
+  width: 48px;
+  height: 48px;
 }
 .bpm-value {
   margin-right: 12px;
-  font-size: clamp(36px, 5vh, 52px);
+  font-size: clamp(26px, 3.4vh, 34px);
   font-weight: 700;
-  color: #fff;
+  color: var(--sn-gold);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .bpm-unit {
-  font-size: 16px;
+  font-size: 13px;
   color: var(--sn-muted);
   letter-spacing: 1.5px;
   font-weight: 700;
   align-self: flex-end;
   margin-bottom: 8px;
 }
-.metro-sig-row {
-  margin-bottom: 14px;
+.sig-side {
+  margin-left: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: center;
+  min-width: 0;
 }
 .sig-value {
   display: block;
-  font-size: 30px;
+  font-size: 18px;
   font-weight: 700;
-  color: #fff;
+  color: var(--sn-ink);
   line-height: 1.1;
 }
 .sig-label {
   display: block;
-  margin-top: 6px;
-  font-size: 12px;
-  letter-spacing: 2px;
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.6px;
   color: var(--sn-muted);
   font-weight: 700;
+  white-space: nowrap;
 }
 .beat-display {
-  margin-bottom: 20px;
+  margin-top: 8px;
+  margin-bottom: 28px;
   flex-shrink: 0;
 }
 .beat-dots {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
+  flex-wrap: nowrap;
+  justify-content: space-evenly;
   align-items: center;
+  width: 100%;
+  padding: 22px 0 24px;
+  box-sizing: border-box;
 }
 .beat-dot {
-  margin: 0 14px 10px 0;
-  width: 26px;
-  height: 26px;
+  margin: 0;
+  flex: 0 0 29px;
+  width: 29px;
+  height: 29px;
   border-radius: 50%;
   border: 2px solid rgba(232, 235, 232, 0.55);
   background: transparent;
@@ -1109,7 +1111,8 @@ export default {
 }
 .beat-caption {
   display: block;
-  margin-top: 10px;
+  margin-top: 4px;
+  text-align: center;
   font-size: 13px;
   color: var(--sn-muted);
   letter-spacing: 0.4px;
@@ -1128,82 +1131,62 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 14px 0 0;
+  margin: 0;
   background: var(--sn-teal) !important;
   color: #fff !important;
   border: none;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 1.5px;
   line-height: 1.3;
   padding: 16px 12px;
   height: auto;
-  border-radius: 10px;
+  border-radius: 0 !important;
 }
 .start-btn.running {
   background: rgba(201, 162, 39, 0.9) !important;
   color: #12151a !important;
 }
-.start-btn::after,
-.open-panel-btn::after {
+.start-btn::after {
   border: none;
-}
-.open-panel-btn {
-  flex: 0 0 112px;
-  width: 112px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  background: transparent !important;
-  color: var(--sn-ink) !important;
-  border: 1.5px solid rgba(47, 111, 106, 0.65) !important;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-  padding: 16px 10px;
-  height: auto;
-  border-radius: 10px;
+  border-radius: 0 !important;
 }
 .page.is-uhd {
-  --sidebar-w: min(760px, 32vw);
+  --sidebar-w: 22%;
 }
-.page.is-uhd .section-label { font-size: 22px; margin-bottom: 18px; }
-.page.is-uhd .mini-lunar { font-size: 26px; }
-.page.is-uhd .mini-holiday { font-size: 24px; margin-top: 12px; }
-.page.is-uhd .sidebar-panel { padding: 28px 0 32px; }
-.page.is-uhd .current-time { font-size: 76px; }
+.page.is-uhd .section-label { font-size: 16px; margin-bottom: 14px; }
+.page.is-uhd .mini-lunar { font-size: 18px; }
+.page.is-uhd .mini-lunar,
+.page.is-uhd .mini-holiday { font-size: 16px; }
+.page.is-uhd .sidebar-panel { padding: 40px 0 36px; }
+.page.is-uhd .current-time { font-size: 40px; }
 .page.is-uhd .current-date-cn,
-.page.is-uhd .page-info { font-size: 28px; }
-.page.is-uhd .sheet-title { font-size: 40px; }
-.page.is-uhd .bpm-value { font-size: 84px; }
-.page.is-uhd .sig-value { font-size: 48px; }
-.page.is-uhd .metro-icon { width: 76px; height: 76px; margin-right: 24px; font-size: 32px; }
-.page.is-uhd .beat-dot { width: 40px; height: 40px; margin: 0 22px 16px 0; }
+.page.is-uhd .page-info { font-size: 18px; }
+.page.is-uhd .sheet-title { font-size: 22px; }
+.page.is-uhd .bpm-value { font-size: 48px; }
+.page.is-uhd .sig-value { font-size: 26px; }
+.page.is-uhd .metro-icon { width: 76px; height: 76px; margin-right: 24px; }
+.page.is-uhd .metro-icon-img { width: 76px; height: 76px; }
+.page.is-uhd .beat-dot { flex-basis: 44px; width: 44px; height: 44px; margin: 0; }
 .page.is-uhd .beat-caption,
 .page.is-uhd .metro-status,
-.page.is-uhd .sig-label { font-size: 20px; }
-.page.is-uhd .start-btn,
-.page.is-uhd .open-panel-btn { font-size: 28px; padding: 22px 18px; }
-.page.is-uhd .open-panel-btn { flex-basis: 180px; width: 180px; }
-.page.is-uhd .left-section { padding-right: 48px; }
-.page.is-uhd .right-section { padding-left: 40px; }
+.page.is-uhd .sig-label { font-size: 16px; }
+.page.is-uhd .start-btn { font-size: 22px; padding: 16px 14px; }
+.page.is-uhd .left-section { padding-right: 28px; }
+.page.is-uhd .right-section { padding-left: 18px; }
 .page.is-uhd .metro-bpm-row { margin: 28px 0 24px; }
 .page.is-uhd .metro-actions { margin-top: 28px; }
 @media screen and (max-width: 1100px) {
-  .page { --sidebar-w: min(340px, 36vw); }
   .left-section { padding-right: 20px; }
   .right-section { padding-left: 18px; }
-  .open-panel-btn { flex-basis: 96px; width: 96px; }
 }
 @media screen and (max-height: 760px) {
-  .sidebar-panel { padding: 10px 0 12px; margin-bottom: 2px; }
-  .sidebar-fest-mini { margin-bottom: 4px; }
-  .metro-bpm-row { margin: 10px 0 8px; }
-  .metro-sig-row { margin-bottom: 8px; }
-  .beat-display { margin-bottom: 8px; }
-  .start-btn,
-  .open-panel-btn { padding: 12px 10px; }
+  .sidebar-panel { padding: 18px 0 16px; margin-bottom: 8px; }
+  .sidebar-fest-mini { margin-bottom: 14px; }
+  .metro-bpm-row { margin: 12px 0 10px; }
+  .beat-display { margin-top: 6px; margin-bottom: 16px; }
+  .beat-dots { padding: 14px 0 16px; }
+  .start-btn { padding: 12px 10px; }
   .score-wrap { padding: 10px; }
 }
 </style>

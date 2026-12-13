@@ -7,13 +7,13 @@
     <view class="top-bar">
       <text class="top-label">LIST</text>
       <view class="brand-center">
-        <text class="brand">TempoScore</text>
+        <text class="brand">练习谱</text>
         <view class="brand-rule"></view>
-        <text class="brand-sub">舞台夜练 · {{ displayImages.length }} 份</text>
+        <text class="brand-sub">乐谱 · {{ displayImages.length }} 份</text>
       </view>
       <view class="top-actions">
         <text class="top-time">{{ statusTime }}</text>
-        <view class="sync-btn" @click="showSyncConfirm">
+        <view class="sync-btn">
           <text class="sync-text">{{ syncStatusText }}</text>
         </view>
       </view>
@@ -25,17 +25,10 @@
       <text class="empty-desc">请把乐谱放到 static/scores，或按菜单键同步后台曲库。</text>
     </view>
 
-    <view v-else class="gallery">
+    <view v-else class="gallery" :style="galleryStyle">
       <view
         class="gallery-grid"
-        :style="{
-          gridTemplateColumns: `repeat(${cols}, ${cardWidth}px)`,
-          gridTemplateRows: `repeat(${rows}, ${cardSlotHeight}px)`,
-          columnGap: gapX + 'px',
-          rowGap: gapY + 'px',
-          width: gridWidth + 'px',
-          height: gridHeight + 'px'
-        }"
+        :style="gridStyle"
       >
         <view
           v-for="(item, index) in displayImages"
@@ -43,7 +36,7 @@
           :id="`score-card-${index}`"
           class="frame-card"
           :class="{ 'is-selected': index === focusedIndex }"
-          :style="{ width: cardWidth + 'px' }"
+          :style="cardBoxStyle(index)"
         >
           <view class="frame" :style="{ height: cardHeight + 'px' }">
             <view class="mat">
@@ -76,6 +69,7 @@ import { getApiHost } from '@/src/config/api';
 import { syncAllImages, getLocalSyncedImages, replaceLocalSyncedImages } from '@/src/utils/syncImages';
 import { ensureControlSession, isFourDigitSession } from '@/src/utils/controlSession';
 import { readTvViewport } from '@/src/utils/tvViewport';
+import { blockAndroidTvDescendantFocus, disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 
 const KEY_MAP = {
   13: 'enter',
@@ -174,17 +168,16 @@ export default {
       );
       return sorted.concat(remain);
     },
-    // 固定两行：8→4×2，10→5×2，12→6×2，单卡更大
+    // 一行最多 5 个，格子按 5 列撑满宽度
     cols() {
       const n = this.displayImages.length;
-      if (n <= 0) return 4;
-      if (n <= 2) return n;
-      return Math.ceil(n / 2);
+      if (n <= 0) return 5;
+      return Math.min(5, n);
     },
     rows() {
       const n = this.displayImages.length;
       if (!n) return 1;
-      return n <= this.cols ? 1 : 2;
+      return Math.ceil(n / this.cols);
     },
     chromeScale() {
       return Math.max(1, Math.min(this.screenWidth / 1920, this.screenHeight / 1080));
@@ -193,49 +186,61 @@ export default {
       return {
         width: `${this.screenWidth}px`,
         height: `${this.screenHeight}px`,
-        padding: `${this.safeY}px ${this.safeX}px`,
+        padding: `${this.safeY}px ${this.sidePad}px`,
         boxSizing: 'border-box'
       };
     },
+    sidePad() {
+      return 16;
+    },
     gapX() {
-      const base = this.cols >= 6 ? 22 : 32;
-      return Math.round(base * this.chromeScale);
+      return Math.round(36 * this.chromeScale);
     },
     gapY() {
-      return Math.round(28 * this.chromeScale);
+      return Math.round(40 * this.chromeScale);
     },
     captionH() {
-      return Math.round(76 * this.chromeScale);
+      return Math.round(46 * this.chromeScale);
     },
     topReserve() {
-      return Math.round(108 * this.chromeScale);
+      return Math.round(92 * this.chromeScale);
     },
     footReserve() {
-      return Math.round(156 * this.chromeScale);
+      return Math.round(124 * this.chromeScale);
     },
     layoutBox() {
-      const availW = Math.max(480, this.screenWidth - this.safeX * 2 - 24);
-      const availH = Math.max(280, this.screenHeight - this.safeY * 2 - this.topReserve - this.footReserve);
-      const cols = this.cols;
+      const perRow = 5;
       const rows = this.rows;
       const gapX = this.gapX;
       const gapY = this.gapY;
       const captionH = this.captionH;
-      const maxSlotW = Math.floor((availW - gapX * (cols - 1)) / cols);
-      const maxSlotH = Math.floor((availH - gapY * (rows - 1)) / rows);
-      // 两行优先吃满高度，画框更大
+      const availW = Math.max(480, this.screenWidth - this.sidePad * 2);
+      const availH = Math.max(280, this.screenHeight - this.safeY * 2 - this.topReserve - this.footReserve - gapY);
+      const tightGap = Math.round(10 * this.chromeScale);
+      const fullW = Math.floor((availW - tightGap * (perRow - 1)) / perRow);
+      const frameW = Math.max(72, Math.round(fullW * 0.8));
+      const maxSlotH = Math.floor((availH - gapY * Math.max(0, rows - 1)) / rows);
       let frameH = Math.max(72, maxSlotH - captionH);
-      let frameW = Math.max(72, maxSlotW);
-      const byHeight = Math.round(frameH / 1.2);
-      if (byHeight < frameW) frameW = Math.max(72, byHeight);
-      const byWidth = Math.round(frameW * 1.2);
-      if (byWidth < frameH) frameH = Math.max(72, byWidth);
+      frameH = Math.max(72, Math.round(frameH * 0.8));
+      const heightCap = Math.round(frameW * 1.35);
+      if (frameH > heightCap) frameH = heightCap;
+      frameH = Math.max(72, Math.round(frameH * 1.3));
       return {
         cardWidth: frameW,
         cardHeight: frameH,
         cardSlotHeight: frameH + captionH,
-        gridWidth: cols * frameW + gapX * (cols - 1),
-        gridHeight: rows * (frameH + captionH) + gapY * (rows - 1)
+        gridWidth: perRow * frameW + gapX * (perRow - 1),
+        gridHeight: rows * (frameH + captionH) + gapY * Math.max(0, rows - 1)
+      };
+    },
+    gridStyle() {
+      return {
+        width: `${this.gridWidth}px`
+      };
+    },
+    galleryStyle() {
+      return {
+        paddingTop: `${this.gapY}px`
       };
     },
     cardWidth() {
@@ -260,8 +265,9 @@ export default {
       const date = new Date(this.now);
       const h = String(date.getHours()).padStart(2, '0');
       const m = String(date.getMinutes()).padStart(2, '0');
-      const day = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][date.getDay()];
-      return `${h}:${m} ${day}`;
+      const s = String(date.getSeconds()).padStart(2, '0');
+      const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][date.getDay()];
+      return `${h}:${m}:${s} ${day}`;
     },
     syncStatusText() {
       if (this.isSyncing) return '同步中...';
@@ -273,6 +279,8 @@ export default {
     this.bindKeys();
     this.setScreenAlwaysOn();
     this.refreshMetronomeFromServer();
+    disableAndroidTvFocusHighlight();
+    blockAndroidTvDescendantFocus();
   },
   onHide() {
     this.unbindKeys();
@@ -297,20 +305,26 @@ export default {
       this.eventSource.close();
       this.eventSource = null;
     }
-    if (this.clockTimer) {
-      clearInterval(this.clockTimer);
-      this.clockTimer = null;
-    }
+    this.stopClock();
     if (typeof window !== 'undefined') {
       window.removeEventListener('resize', this.initLayout);
     }
     this.unbindKeys();
   },
   methods: {
+    cardBoxStyle(index) {
+      const col = index % 5;
+      const row = Math.floor(index / 5);
+      return {
+        width: `${this.cardWidth}px`,
+        marginRight: col === 4 ? '0px' : `${this.gapX}px`,
+        marginBottom: row >= this.rows - 1 ? '0px' : `${this.gapY}px`
+      };
+    },
     shortTitle(item) {
       const raw = (item && (item.title || item.id)) || '乐谱';
       const name = String(raw).split('/').pop() || raw;
-      return name.length > 22 ? `${name.slice(0, 20)}…` : name;
+      return name;
     },
     setScreenAlwaysOn() {
       // #ifdef APP-PLUS
@@ -338,15 +352,15 @@ export default {
     },
     bindKeys() {
       if (this.listenersBound) return;
+      this.appKeyHandler = (evt) => this.onKeyDown(evt);
+      this.remoteClickHandler = (evt) => this.onRemoteClick(evt);
       if (typeof window !== 'undefined') {
-        window.addEventListener('keydown', this.onKeyDown);
-        window.addEventListener('keyup', this.onKeyDown);
+        window.addEventListener('keydown', this.appKeyHandler, true);
+        window.addEventListener('click', this.remoteClickHandler, true);
       }
       // #ifdef APP-PLUS
       if (typeof plus !== 'undefined' && plus.key) {
-        this.appKeyHandler = (evt) => this.onKeyDown(evt);
         plus.key.addEventListener('keydown', this.appKeyHandler);
-        plus.key.addEventListener('keyup', this.appKeyHandler);
       }
       // #endif
       this.listenersBound = true;
@@ -354,13 +368,12 @@ export default {
     unbindKeys() {
       if (!this.listenersBound) return;
       if (typeof window !== 'undefined') {
-        window.removeEventListener('keydown', this.onKeyDown);
-        window.removeEventListener('keyup', this.onKeyDown);
+        window.removeEventListener('keydown', this.appKeyHandler, true);
+        window.removeEventListener('click', this.remoteClickHandler, true);
       }
       // #ifdef APP-PLUS
       if (typeof plus !== 'undefined' && plus.key && this.appKeyHandler) {
         plus.key.removeEventListener('keydown', this.appKeyHandler);
-        plus.key.removeEventListener('keyup', this.appKeyHandler);
       }
       // #endif
       this.listenersBound = false;
@@ -372,12 +385,23 @@ export default {
       this.safeX = box.safeX;
       this.safeY = box.safeY;
     },
+    stopClock() {
+      if (!this.clockTimer) return;
+      clearTimeout(this.clockTimer);
+      clearInterval(this.clockTimer);
+      this.clockTimer = null;
+    },
     startClock() {
-      this.now = Date.now();
-      if (this.clockTimer) clearInterval(this.clockTimer);
-      this.clockTimer = setInterval(() => {
+      this.stopClock();
+      const tick = () => {
         this.now = Date.now();
-      }, 30000);
+      };
+      tick();
+      const delay = 1000 - (Date.now() % 1000);
+      this.clockTimer = setTimeout(() => {
+        tick();
+        this.clockTimer = setInterval(tick, 1000);
+      }, delay);
     },
     async loadData() {
       const syncedImages = getLocalSyncedImages();
@@ -559,30 +583,48 @@ export default {
         url: `/pages/score-preview/index?index=${this.focusedIndex}`
       });
     },
+    stopRemoteEvent(evt) {
+      if (!evt) return;
+      evt.preventDefault && evt.preventDefault();
+      evt.stopPropagation && evt.stopPropagation();
+    },
+    onRemoteClick(evt) {
+      if (this.modalVisible) return;
+      // 遥控器确认键会在按键之后再点中当前原生焦点。同步按钮不再接收这次点击。
+      this.stopRemoteEvent(evt);
+      if (Date.now() - this.lastRemoteAt < 400) return;
+      this.lastRemoteKey = 'enter';
+      this.lastRemoteAt = Date.now();
+      this.openFocused();
+    },
     onKeyDown(evt) {
-      if (evt && evt.type === 'keyup') return;
+      if (evt && (evt.type === 'keyup' || evt.repeat)) return;
       const key = resolveKey(evt);
-      if (this.modalVisible || !key) return;
-      if ((key === 'enter' || key === 'menu') && evt && evt.repeat) return;
+      if (!key) return;
+      if (this.modalVisible) {
+        this.stopRemoteEvent(evt);
+        return;
+      }
       const now = Date.now();
-      const isNav = key === 'left' || key === 'right' || key === 'up' || key === 'down';
-      if (key === this.lastRemoteKey && now - this.lastRemoteAt < 110) return;
+      const gap = key === 'enter' || key === 'menu' ? 400 : 36;
+      if (key === this.lastRemoteKey && now - this.lastRemoteAt < gap) {
+        this.stopRemoteEvent(evt);
+        return;
+      }
       this.lastRemoteKey = key;
       this.lastRemoteAt = now;
       this.lastRemoteType = (evt && evt.type) || 'native';
+      this.stopRemoteEvent(evt);
       if (key === 'menu') {
-        evt.preventDefault && evt.preventDefault();
         this.showSyncConfirm();
         return;
       }
       if (key === 'enter') {
-        evt.preventDefault && evt.preventDefault();
         this.openFocused();
         return;
       }
-      if (isNav) {
+      if (key === 'left' || key === 'right' || key === 'up' || key === 'down') {
         this.moveFocus(key);
-        evt.preventDefault && evt.preventDefault();
       }
     }
   }
@@ -652,7 +694,7 @@ export default {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
-  padding: 4px 8px 12px;
+  padding: 4px 8px 0;
   box-sizing: border-box;
 }
 .top-label {
@@ -709,7 +751,7 @@ export default {
   border: 2px solid transparent;
   border-radius: 8px;
   box-sizing: border-box;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  pointer-events: none;
 }
 .sync-btn-focused {
   border-color: var(--sn-gold) !important;
@@ -750,23 +792,23 @@ export default {
   min-height: 0;
   width: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 12px 8px 8px;
+  padding: 0;
   box-sizing: border-box;
 }
 .gallery-grid {
-  display: grid;
-  justify-content: center;
-  align-content: center;
-  column-gap: 20px;
-  row-gap: 16px;
-  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-content: flex-start;
+  margin: 0;
 }
 .frame-card {
   display: flex;
   flex-direction: column;
   align-items: center;
+  flex-shrink: 0;
   box-sizing: border-box;
 }
 .frame {
@@ -775,16 +817,10 @@ export default {
   padding: 7px;
   box-sizing: border-box;
   background: #1a1f27;
-  border: 2px solid rgba(232, 235, 232, 0.12);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  border: 3px solid rgba(232, 235, 232, 0.16);
 }
 .frame-card.is-selected .frame {
   border-color: var(--sn-gold);
-  box-shadow:
-    0 0 0 3px var(--sn-gold-soft),
-    0 16px 36px rgba(0, 0, 0, 0.4);
-  transform: translateY(-4px);
 }
 .mat {
   width: 100%;
@@ -802,9 +838,9 @@ export default {
 }
 .frame-title {
   display: block;
-  margin-top: 14px;
+  margin-top: 8px;
   max-width: 100%;
-  font-size: 17px;
+  font-size: 13px;
   font-weight: 700;
   color: #fff;
   text-align: center;
@@ -816,8 +852,8 @@ export default {
 }
 .frame-bpm {
   display: block;
-  margin-top: 8px;
-  font-size: 13px;
+  margin-top: 4px;
+  font-size: 12px;
   letter-spacing: 0.8px;
   color: var(--sn-gold);
   text-align: center;
@@ -878,8 +914,8 @@ export default {
 .page.is-uhd .qr-hint { font-size: 24px; }
 .page.is-uhd .top-label,
 .page.is-uhd .sync-text { font-size: 26px; }
-.page.is-uhd .frame-title { font-size: 28px; margin-top: 18px; }
-.page.is-uhd .frame-bpm { font-size: 22px; margin-top: 10px; }
+.page.is-uhd .frame-title { font-size: 20px; margin-top: 10px; }
+.page.is-uhd .frame-bpm { font-size: 16px; margin-top: 6px; }
 .page.is-uhd .qr { width: 140px; height: 140px; }
 .page.is-uhd .sync-btn { padding: 18px 28px; }
 </style>

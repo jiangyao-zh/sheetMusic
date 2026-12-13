@@ -1,5 +1,5 @@
 <script>
-import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
+import { blockAndroidTvDescendantFocus, disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 
 export default {
   onLaunch() {
@@ -12,6 +12,7 @@ export default {
       }
     }
     disableAndroidTvFocusHighlight();
+    blockAndroidTvDescendantFocus();
     // #endif
   },
   onShow() {
@@ -24,6 +25,7 @@ export default {
       }
     }
     disableAndroidTvFocusHighlight();
+    blockAndroidTvDescendantFocus();
     // #endif
   },
   onHide() {}
