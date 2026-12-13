@@ -89,6 +89,42 @@ const KEY_MAP = {
   160: 'enter'
 };
 
+function flattenCatalog(items) {
+  const pages = [];
+  const audioByWork = {};
+  (items || []).forEach((item) => {
+    if (!item) return;
+    if (Array.isArray(item.pages) && item.pages.length) {
+      audioByWork[item.id] = item.accompaniments || [];
+      item.pages.forEach((page, index) => {
+        if (!page) return;
+        pages.push({
+          ...page,
+          workId: item.id,
+          workTitle: item.title || page.title,
+          workPageIndex: index,
+          workPageCount: item.pages.length,
+        });
+      });
+      return;
+    }
+    const page = { ...item };
+    delete page.pages;
+    delete page.accompaniments;
+    pages.push({
+      ...page,
+      workId: item.id,
+      workTitle: item.title,
+      workPageIndex: 0,
+      workPageCount: 1,
+    });
+    if (Array.isArray(item.accompaniments) && item.accompaniments.length) {
+      audioByWork[item.id] = item.accompaniments;
+    }
+  });
+  return { pages, audioByWork };
+}
+
 function resolveKey(evt) {
   if (typeof evt === 'number') {
     return KEY_MAP[evt] || '';
@@ -578,19 +614,12 @@ export default {
         return;
       }
       this.unbindKeys();
-      if (Array.isArray(item.pages) && item.pages.length) {
-        uni.setStorageSync('sheet_flat_list', JSON.stringify(item.pages));
-        uni.setStorageSync('sheet_work_audio', JSON.stringify({
-          workId: item.id,
-          accompaniments: item.accompaniments || [],
-        }));
-        uni.navigateTo({ url: '/pages/score-preview/index?index=0' });
-        return;
-      }
-      try { uni.removeStorageSync('sheet_work_audio'); } catch (e) { /* 旧列表没有伴奏 */ }
-      uni.setStorageSync('sheet_flat_list', JSON.stringify(this.displayImages));
+      const flat = flattenCatalog(this.displayImages);
+      const start = flat.pages.findIndex((page) => page.workId === item.id);
+      uni.setStorageSync('sheet_flat_list', JSON.stringify(flat.pages));
+      uni.setStorageSync('sheet_work_audio', JSON.stringify({ byWork: flat.audioByWork }));
       uni.navigateTo({
-        url: `/pages/score-preview/index?index=${this.focusedIndex}`
+        url: `/pages/score-preview/index?index=${start >= 0 ? start : 0}`
       });
     },
     stopRemoteEvent(evt) {

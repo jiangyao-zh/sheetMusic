@@ -8,6 +8,7 @@
         <view v-if="!currentImage" class="empty">未找到图片。</view>
         <view v-else class="canvas">
           <image class="score-image" :src="currentImage" mode="aspectFit" :show-menu-by-longpress="true" :fade-show="false" @load="onImageLoad" @error="onImageError" />
+          <image v-if="preloadSrc" class="score-preload" :src="preloadSrc" mode="aspectFit" />
           <view v-if="imageLoadError" class="img-error">
             <text>图片加载失败：{{ currentImage }}</text>
           </view>
@@ -23,9 +24,12 @@
       </view>
 
       <view class="sidebar-panel time-info-block">
-        <text class="section-label">TIME</text>
-        <text class="current-time">{{ currentTimeShort }}</text>
-        <text class="current-date-cn">{{ chineseDateText }}</text>
+        <view class="time-main">
+          <text class="section-label">TIME</text>
+          <text class="current-time">{{ currentTimeShort }}</text>
+          <text class="current-date-cn">{{ chineseDateText }}</text>
+        </view>
+        <image class="season-mark" :src="seasonImage" mode="aspectFit" />
       </view>
 
       <view class="sidebar-panel info-block">
@@ -161,6 +165,7 @@ export default {
       timer: null,
       beatIndex: 0,
       imageLoadError: false,
+      preloadSrc: '',
       lastToggleAt: 0,
       lastRemoteKey: '',
       lastRemoteAt: 0,
@@ -181,6 +186,8 @@ export default {
       accompanimentIndex: 0,
       audioStatus: 'idle',
       audioCtx: null,
+      audioByWork: null,
+      loadedWorkId: '',
     };
   },
   computed: {
@@ -204,6 +211,10 @@ export default {
       return name;
     },
     displaySubtitle() {
+      const item = this.images[this.pageIndex];
+      if (item && item.workPageCount) {
+        return `第 ${Number(item.workPageIndex) + 1} / ${item.workPageCount} 页`;
+      }
       return `第 ${this.pageIndex + 1} / ${this.totalPages || 1} 页`;
     },
     pageMetaLine() {
@@ -252,11 +263,12 @@ export default {
     },
     currentImage() {
       const item = this.images[this.pageIndex];
-      let src = item ? item.src : '';
-      // 去除URL中的 thumb_ 前缀以访问原图
-      src = src.replace(/\/thumb_/g, '/');
-      console.log('[详情页] 图片HTTP地址:', src);
-      return src;
+      const src = item ? item.src : '';
+      return src ? src.replace(/\/thumb_/g, '/') : '';
+    },
+    seasonImage() {
+      const month = new Date(this.now).getMonth() + 1;
+      return `/static/seasons/${month < 10 ? '0' : ''}${month}.png`;
     }
   },
   async onLoad(query) {
@@ -650,10 +662,9 @@ export default {
       }, 450);
     },
     flushMetronomePersist() {
-      if (this.metronomePersistTimer) {
-        clearTimeout(this.metronomePersistTimer);
-        this.metronomePersistTimer = null;
-      }
+      if (!this.metronomePersistTimer) return;
+      clearTimeout(this.metronomePersistTimer);
+      this.metronomePersistTimer = null;
       const item = this.images[this.pageIndex];
       if (!item) return;
       this.writeMetronomeToServer({
@@ -684,18 +695,22 @@ export default {
       }
     },
     nextPage() {
-      if (!this.totalPages) return;
-      this.flushMetronomePersist();
-      this.pageIndex = Math.min(this.totalPages - 1, this.pageIndex + 1);
-      this.imageLoadError = false;
-      this.loadCurrentBpm();
+      this.turnPage(1);
     },
     prevPage() {
+      this.turnPage(-1);
+    },
+    turnPage(delta) {
       if (!this.totalPages) return;
+      const next = this.pageIndex + delta;
+      if (next < 0 || next >= this.totalPages) return;
+      const prevWork = (this.images[this.pageIndex] || {}).workId || '';
       this.flushMetronomePersist();
-      this.pageIndex = Math.max(0, this.pageIndex - 1);
+      this.pageIndex = next;
       this.imageLoadError = false;
       this.loadCurrentBpm();
+      const nextWork = (this.images[this.pageIndex] || {}).workId || '';
+      if (nextWork !== prevWork) this.loadAccompaniment();
     },
     loadCurrentBpm() {
       const item = this.images[this.pageIndex];
@@ -721,7 +736,12 @@ export default {
         });
       }
     },
-    onImageLoad() { this.imageLoadError = false; },
+    onImageLoad() {
+      this.imageLoadError = false;
+      const item = this.images[this.pageIndex + 1];
+      const src = item && item.src ? String(item.src).replace(/\/thumb_/g, '/') : '';
+      this.preloadSrc = src && src !== this.currentImage ? src : '';
+    },
     onImageError() { this.imageLoadError = true; },
     openPanelSafely() {
       this.panelVisible = true;
@@ -768,7 +788,8 @@ export default {
         if (key === 'right') this.switchAccompaniment(1);
       }
     },
-    loadAccompaniment() {
+    ensureAudioMap() {
+      if (this.audioByWork) return;
       let payload = null;
       try {
         const raw = uni.getStorageSync('sheet_work_audio');
@@ -776,7 +797,22 @@ export default {
       } catch (e) {
         payload = null;
       }
-      this.accompaniments = (payload && Array.isArray(payload.accompaniments)) ? payload.accompaniments.filter((item) => item && item.src) : [];
+      const byWork = payload && payload.byWork && typeof payload.byWork === 'object' ? payload.byWork : {};
+      if (payload && payload.workId && !byWork[payload.workId]) {
+        byWork[payload.workId] = payload.accompaniments || [];
+      }
+      this.audioByWork = byWork;
+      this.legacyAccompaniments = payload && Array.isArray(payload.accompaniments) ? payload.accompaniments : [];
+    },
+    loadAccompaniment() {
+      this.ensureAudioMap();
+      const page = this.images[this.pageIndex] || {};
+      const workId = page.workId || '';
+      if (workId && workId === this.loadedWorkId) return;
+      this.loadedWorkId = workId;
+      const listed = workId && this.audioByWork[workId];
+      const source = Array.isArray(listed) ? listed : (!workId ? this.legacyAccompaniments : []);
+      this.accompaniments = (source || []).filter((item) => item && item.src);
       const preferred = this.accompaniments.findIndex((item) => item.isDefault);
       this.accompanimentIndex = preferred >= 0 ? preferred : 0;
       this.audioStatus = 'idle';
@@ -953,7 +989,6 @@ export default {
   justify-content: flex-start;
   overflow: hidden;
   box-sizing: border-box;
-  border-left: 1px solid var(--sn-line);
   outline: none !important;
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
@@ -1029,12 +1064,21 @@ export default {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  position: relative;
 }
 .score-image {
   width: 100%;
   height: 100%;
   display: block;
   background: #fff;
+}
+.score-preload {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
 }
 .empty {
   color: var(--sn-muted);
@@ -1054,7 +1098,21 @@ export default {
   font-size: 12px;
 }
 .time-info-block {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
   padding-top: 10px;
+}
+.time-main {
+  flex: 1;
+  min-width: 0;
+}
+.season-mark {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  margin-left: 8px;
 }
 .current-time {
   display: block;
@@ -1263,6 +1321,7 @@ export default {
 .page.is-uhd .mini-holiday { font-size: 16px; }
 .page.is-uhd .sidebar-panel { padding: 40px 0 36px; }
 .page.is-uhd .current-time { font-size: 40px; }
+.page.is-uhd .season-mark { width: 96px; height: 96px; }
 .page.is-uhd .current-date-cn,
 .page.is-uhd .page-info { font-size: 18px; }
 .page.is-uhd .sheet-title { font-size: 22px; }
@@ -1284,6 +1343,7 @@ export default {
   .right-section { padding-left: 18px; }
 }
 @media screen and (max-height: 760px) {
+  .season-mark { width: 48px; height: 48px; }
   .sidebar-panel { padding: 18px 0 16px; margin-bottom: 8px; }
   .sidebar-fest-mini { margin-bottom: 14px; }
   .metro-bpm-row { margin: 12px 0 10px; }
