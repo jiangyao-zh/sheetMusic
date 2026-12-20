@@ -1,12 +1,24 @@
 <template>
-  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400 }" :style="pageBoxStyle">
+  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400, 'is-digital': digital }" :style="pageBoxStyle"
+    :remote="listenersBound" :change:remote="tvRemote.listen">
     <view class="bg-layer"></view>
     <view class="spot-layer"></view>
 
     <view class="left-section">
       <view class="score-wrap">
-        <view v-if="!currentImage" class="empty">未找到图片。</view>
-        <view v-else class="canvas">
+        <DigitalScore
+          v-if="digitalScore && (digital || events.length)"
+          v-show="digital"
+          :key="digitalScore.id + digitalScore.version"
+          :score="digitalScore"
+          :position="position"
+          @ready="onScoreReady"
+          @select="selectNote"
+          @failed="onScoreFailure"
+        />
+        <view v-if="digital && !entry" class="engraving-loading"><text>正在排版五线谱…</text></view>
+        <view v-if="!digital && !currentImage" class="empty">未找到图片。</view>
+        <view v-else-if="!digital" class="canvas">
           <image class="score-image" :src="currentImage" mode="aspectFit" :show-menu-by-longpress="true" :fade-show="false" @load="onImageLoad" @error="onImageError" />
           <image v-if="preloadSrc" class="score-preload" :src="preloadSrc" mode="aspectFit" />
           <view v-if="imageLoadError" class="img-error">
@@ -17,13 +29,13 @@
     </view>
 
     <view class="right-section">
-      <view class="sidebar-fest-mini">
+      <view v-if="!digital" class="sidebar-fest-mini">
         <text class="mini-lunar">农历 {{ lunarText }}</text>
         <text v-if="holidayText" class="mini-holiday">{{ holidayText }}</text>
         <text v-else class="mini-holiday muted">今日无节</text>
       </view>
 
-      <view class="sidebar-panel time-info-block">
+      <view v-if="!digital" class="sidebar-panel time-info-block">
         <view class="time-main">
           <text class="section-label">TIME</text>
           <text class="current-time">{{ currentTimeShort }}</text>
@@ -32,13 +44,29 @@
         <image class="season-mark" :src="seasonImage" mode="aspectFit" />
       </view>
 
-      <view class="sidebar-panel info-block">
-        <text class="section-label">SHEET</text>
+      <view class="sidebar-panel info-block edition-block">
+        <view v-if="digitalScore" class="edition-tabs">
+          <view :class="{ chosen: !digital }" @click="setDigital(false)">原版图片</view>
+          <view :class="{ chosen: digital }" @click="setDigital(true)">电子谱</view>
+        </view>
+        <text v-else-if="scoreError" class="retry-score" @click="prepareScore">电子谱加载失败 · 重试</text>
+        <text v-else class="section-label">{{ scoreLoading ? '正在读取电子谱' : 'SHEET' }}</text>
         <text class="sheet-title">{{ displayTitle }}</text>
-        <text class="page-info">{{ displaySubtitle }} · {{ pageMetaLine }}</text>
+        <text class="page-info">{{ displaySubtitle }}{{ digital ? screenLabel : ' · ' + pageMetaLine }}</text>
+        <text v-if="digital" class="position-label">{{ positionLabel }}</text>
       </view>
 
-      <view class="sidebar-panel metro-block">
+      <view v-if="digital" class="sidebar-panel sound-choice">
+        <text class="section-label">跟谱方式</text>
+        <view class="sound-option" :class="{ selected: !usingTrack }" @click="setFollowMode('click')">
+          <view class="radio"></view><text>节拍器</text>
+        </view>
+        <view v-if="currentAccompaniment" class="sound-option" :class="{ selected: usingTrack }" @click="setFollowMode('audio')">
+          <view class="radio"></view><text>伴奏</text>
+        </view>
+      </view>
+
+      <view v-if="!digital || !usingTrack" class="sidebar-panel metro-block">
         <view class="metro-header">
           <text class="section-label">METRONOME</text>
           <text class="metro-status" :class="{ running: enabled }">{{ enabled ? '已启动' : '已停止' }}</text>
@@ -69,32 +97,35 @@
         </view>
       </view>
 
-      <view class="sidebar-panel info-block">
+      <view v-if="!digital || usingTrack" class="sidebar-panel info-block track-block">
         <text class="section-label">ACCOMPANIMENT</text>
-        <text class="sheet-title">{{ accompanimentLabel }}</text>
-        <text class="acc-status" :class="{ playing: audioStatus === 'playing' }">{{ accompanimentStatusText }}</text>
+        <text class="sheet-title" @click="switchAccompaniment(1)">{{ accompanimentLabel }}</text>
+        <text class="acc-status" :class="{ playing: audioStatus === 'playing' }">{{ accompanimentStatusText }}{{ digital ? trackTimeLabel : '' }}</text>
+        <text v-if="digital && estimatedTrack" class="page-info">按伴奏时长估算进度</text>
+        <text v-if="digital && accompaniments.length > 1" class="track-change" @click="switchAccompaniment(1)">切换伴奏版本</text>
+      </view>
+      <view v-if="digital" class="transport">
+        <view class="play-follow" :class="{ 'play-active': following, busy: !entry }" @click="toggleFollow">
+          <text>{{ selecting ? '从这里播放' : playLabel }}</text>
+          <text class="key-name">确定</text>
+        </view>
+        <view class="transport-options">
+          <text @click="beginSelection">{{ selecting ? '取消选音' : '选择起点' }}</text>
+          <text @click="restartFollow">从头播放</text>
+        </view>
+      </view>
+      <view class="help" @click="openPanelSafely">
+        <text v-if="selecting">左右选音 · 上下换行</text>
+        <text v-else>{{ digital ? '左右翻谱 · 菜单设置' : digitalScore ? '菜单键 · 切换电子谱' : '菜单键 · 播放设置' }}</text>
       </view>
     </view>
 
     <MetronomePanel
       :visible="panelVisible"
       :active-index="panelIndex"
-      :bpm="bpm"
-      :beats-per-bar="beatsPerBar"
-      :beat-denominator="beatDenominator"
-      :enabled="enabled"
-      :accompaniment-label="accompanimentLabel"
-      @toggle="toggleMetronome"
-      @acc-prev="switchAccompaniment(-1)"
-      @acc-next="switchAccompaniment(1)"
-      @acc-toggle="toggleAccompaniment"
-      @bpmDown="adjustBpm(-1)"
-      @bpmUp="adjustBpm(1)"
-      @beatDown="setBeatsPerBar(beatsPerBar - 1)"
-      @beatUp="setBeatsPerBar(beatsPerBar + 1)"
-      @beatDenDown="setBeatDenominator(beatDenominator - 1)"
-      @beatDenUp="setBeatDenominator(beatDenominator + 1)"
-      @close="panelVisible = false"
+      :rows="settingsRows"
+      @action="panelAction"
+      @close="closePanelSafely"
     />
 
   </view>
@@ -102,18 +133,21 @@
 
 <script>
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
-import { getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
+import { flattenCatalog, getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
 import { getCalendarExtra, solarTermImageIndex } from '@/src/utils/calendarCn';
-import { disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
+import { blockAndroidTvDescendantFocus, disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import { readTvViewport } from '@/src/utils/tvViewport';
 import MetronomePanel from '@/components/MetronomePanel.vue';
+import DigitalScore from '@/components/DigitalScore.vue';
+import { screenAt } from '@/src/utils/scoreTiming';
+import follow from './follow';
 
 const KEY_MAP = {
   4: 'back', 13: 'enter', 19: 'up', 20: 'down', 21: 'left', 22: 'right',
   23: 'enter', 27: 'back', 37: 'left', 38: 'up', 39: 'right', 40: 'down',
-  66: 'enter', 82: 'menu', 96: 'enter', 160: 'enter', 176: 'menu'
+  66: 'enter', 82: 'menu', 85: 'enter', 96: 'enter', 160: 'enter', 176: 'menu'
 };
 
 function resolveKey(evt) {
@@ -130,7 +164,7 @@ function resolveKey(evt) {
   if (byKey === 'ArrowLeft') return 'left';
   if (byKey === 'ArrowRight') return 'right';
   if (byKey === 'Escape') return 'back';
-  if (byKey === 'ContextMenu') return 'menu';
+  if (['ContextMenu', 'Menu', 'm', 'M'].includes(byKey)) return 'menu';
   const byCode = (evt && evt.code) || '';
   if (byCode === 'NumpadEnter' || byCode === 'Enter') return 'enter';
   if (byCode === 'ArrowUp') return 'up';
@@ -143,7 +177,8 @@ function resolveKey(evt) {
 }
 
 export default {
-  components: { MetronomePanel },
+  components: { MetronomePanel, DigitalScore },
+  mixins: [follow],
   data() {
     return {
       images: [],
@@ -206,6 +241,9 @@ export default {
       return item.title || '乐谱预览';
     },
     displayTitle() {
+      if (this.digital && this.images[this.pageIndex]) {
+        return this.images[this.pageIndex].workTitle || this.currentTitle;
+      }
       const raw = this.currentTitle || '乐谱详情';
       const name = String(raw).split('/').pop() || raw;
       return name;
@@ -251,6 +289,34 @@ export default {
     currentAccompaniment() {
       return this.accompaniments[this.accompanimentIndex] || null;
     },
+    settingsRows() {
+      const rows = [];
+      if (this.digitalScore) {
+        rows.push({ id: 'edition', label: '谱面', value: this.digital ? '电子谱' : '原版图片', adjust: true });
+      } else if (this.scoreError) {
+        rows.push({ id: 'retry', label: '电子谱', value: '重新加载' });
+      }
+      if (this.digital) {
+        if (this.currentAccompaniment) {
+          rows.push({ id: 'sound', label: '跟谱方式', value: this.followSource, adjust: true });
+        }
+        rows.push({ id: 'play', label: '跟谱', value: this.playLabel });
+        rows.push({ id: 'select', label: '选择起点', value: '选音符' });
+        rows.push({ id: 'restart', label: '从头播放', value: '第 1 小节' });
+      }
+      if (!this.digital || !this.usingTrack) {
+        rows.push({ id: 'bpm', label: '速度', value: this.bpm + ' BPM', adjust: true });
+        rows.push({ id: 'beats', label: '拍号分子', value: this.beatsPerBar, adjust: true });
+        rows.push({ id: 'unit', label: '拍号分母', value: this.beatDenominator, adjust: true });
+      }
+      if (!this.digital) {
+        rows.push({ id: 'metro', label: '节拍器', value: this.enabled ? '停止' : '启动' });
+        if (this.currentAccompaniment) {
+          rows.push({ id: 'track', label: '伴奏', value: this.accompanimentLabel, adjust: this.accompaniments.length > 1 });
+        }
+      }
+      return rows;
+    },
     accompanimentLabel() {
       return this.currentAccompaniment ? this.currentAccompaniment.title : '无';
     },
@@ -272,9 +338,13 @@ export default {
     }
   },
   async onLoad(query) {
+    this.preferDigital = (query && query.edition === 'digital') || uni.getStorageSync('tv_prefer_digital') === '1';
     const raw = uni.getStorageSync('sheet_flat_list');
     if (raw) {
-      try { this.images = JSON.parse(raw); } catch (e) { this.images = []; }
+      try {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) this.images = list.filter(Boolean);
+      } catch (e) { this.images = []; }
     }
     if (!this.images.length) {
       // 优先读取本地同步数据
@@ -286,7 +356,14 @@ export default {
         this.images = await getMergedSheetList(localSheets);
       }
     }
+    if (this.images.some(item => Array.isArray(item.pages))) {
+      const flat = flattenCatalog(this.images);
+      this.images = flat.pages;
+      this.audioByWork = flat.audioByWork;
+      try { uni.setStorageSync('sheet_work_audio', JSON.stringify({ byWork: flat.audioByWork })); } catch (e) { /* 仅本次生效 */ }
+    }
     this.images = await refreshMetronomeSettings(this.images);
+    if (this.disposed) return;
     try {
       uni.setStorageSync('sheet_flat_list', JSON.stringify(this.images));
     } catch (e) {
@@ -296,6 +373,7 @@ export default {
     this.loadCurrentBpm();
     this.initAudio();
     this.loadAccompaniment();
+    this.prepareScore();
   },
   onBackPress() {
     const now = Date.now();
@@ -307,11 +385,7 @@ export default {
     if (now < this.panelCloseLockUntil) {
       return true;
     }
-    if (this.enabled) {
-      this.stopMetronome();
-      return true;
-    }
-    return false;
+    return this.consumeBack();
   },
   onShow() {
     this.initViewport();
@@ -320,10 +394,12 @@ export default {
     if (!this.audioMode) this.initAudio();
     this.startTimeClock();
     this.setScreenAlwaysOn();
+    blockAndroidTvDescendantFocus();
     disableAndroidTvFocusHighlight();
     setTimeout(() => disableAndroidTvFocusHighlight(), 120);
   },
   onHide() {
+    if (this.digital) this.pauseFollow();
     this.unbindKeys();
     this.stopTimeClock();
     this.releaseScreenAlwaysOn();
@@ -413,6 +489,9 @@ export default {
       this.safeY = box.safeY;
     },
     cleanup() {
+      this.disposed = true;
+      this.scoreRequest = (this.scoreRequest || 0) + 1;
+      this.stopFollow();
       if (typeof window !== 'undefined') {
         window.removeEventListener('resize', this.initViewport);
       }
@@ -568,7 +647,7 @@ export default {
       return false;
     },
     startMetronome() {
-      if (this.enabled || this.timer || this.isStartingMetronome) return;
+      if (this.disposed || this.digital || this.enabled || this.timer || this.isStartingMetronome) return;
       if (!this.audioMode) this.initAudio();
       this.isStartingMetronome = true;
       this.playClick();
@@ -604,8 +683,9 @@ export default {
       if (this.enabled) this.stopMetronome(); else this.startMetronome();
     },
     adjustBpm(delta) {
+      if (this.digital && this.usingTrack) return;
       this.bpm = clampBpm(Number(this.bpm) + delta, this.bpm);
-      if (this.enabled) {
+      if (!this.digital && this.enabled) {
         this.stopMetronome();
         this.startMetronome();
       }
@@ -644,6 +724,7 @@ export default {
         localMetronomeUpdatedAt: item.localMetronomeUpdatedAt,
       });
       this.scheduleMetronomePersist(item);
+      if (this.digital) this.retimeFollow();
     },
     scheduleMetronomePersist(item) {
       if (this.metronomePersistTimer) {
@@ -702,15 +783,29 @@ export default {
     },
     turnPage(delta) {
       if (!this.totalPages) return;
+      if (this.digital && !this.entry) return;
+      if (this.digital && this.turnScreen(delta)) return;
       const next = this.pageIndex + delta;
       if (next < 0 || next >= this.totalPages) return;
-      const prevWork = (this.images[this.pageIndex] || {}).workId || '';
+      const prevWork = this.currentWork.id;
+      const sameWork = (this.images[next].workId || this.images[next].id) === prevWork;
+      if (this.digital && sameWork && this.entry) {
+        const page = next - this.currentWork.first;
+        const lines = this.digitalScore.pages[page].cuts.length - 1;
+        const screen = delta > 0 ? 0 : Math.ceil(lines / 5) - 1;
+        const index = this.events.findIndex(event => event.page === page && screenAt(event.line, lines) === screen);
+        if (index >= 0) this.selectEvent(index, this.following);
+        return;
+      }
+      if (!sameWork && this.digital) this.stopFollow();
       this.flushMetronomePersist();
       this.pageIndex = next;
       this.imageLoadError = false;
       this.loadCurrentBpm();
-      const nextWork = (this.images[this.pageIndex] || {}).workId || '';
-      if (nextWork !== prevWork) this.loadAccompaniment();
+      if (!sameWork) {
+        this.loadAccompaniment();
+        this.prepareScore();
+      }
     },
     loadCurrentBpm() {
       const item = this.images[this.pageIndex];
@@ -724,7 +819,7 @@ export default {
         item.beatDenominator ?? item.beat_denominator,
         this.beatDenominator || 4
       );
-      const shouldRestart = this.enabled && this.bpm !== nextBpm;
+      const shouldRestart = !this.digital && this.enabled && this.bpm !== nextBpm;
       if (shouldRestart) this.stopMetronome();
       this.bpm = nextBpm;
       this.beatsPerBar = nextBeatNumerator;
@@ -744,6 +839,8 @@ export default {
     },
     onImageError() { this.imageLoadError = true; },
     openPanelSafely() {
+      this.selecting = false;
+      this.adjustedOption = '';
       this.panelVisible = true;
       this.panelIndex = 0;
       this.panelCloseLockUntil = 0;
@@ -761,32 +858,75 @@ export default {
       evt.stopPropagation && evt.stopPropagation();
     },
     updatePanelByKey(key) {
+      if (key === 'up' || key === 'down') this.adjustedOption = '';
       if (key === 'up') { this.panelIndex = Math.max(0, this.panelIndex - 1); return; }
-      if (key === 'down') { this.panelIndex = Math.min(4, this.panelIndex + 1); return; }
-      if (key === 'enter') {
-        if (this.panelIndex === 3) {
-          this.toggleMetronome();
-          this.closePanelSafely();
-        } else if (this.panelIndex === 4) {
+      if (key === 'down') { this.panelIndex = Math.min(this.settingsRows.length - 1, this.panelIndex + 1); return; }
+      if (['enter', 'left', 'right'].includes(key)) {
+        this.panelAction(this.panelIndex, key === 'left' ? -1 : key === 'right' ? 1 : 0);
+      }
+    },
+    panelAction(index, delta) {
+      const row = this.settingsRows[index];
+      if (!row || (delta && !row.adjust)) return;
+      this.panelIndex = index;
+      // After choosing an edition or a recording with the arrows, OK confirms
+      // that choice rather than immediately cycling to the next one.
+      if (!delta && this.adjustedOption === row.id) {
+        this.closePanelSafely();
+        return;
+      }
+      this.adjustedOption = delta && ['edition', 'sound'].includes(row.id) ? row.id : '';
+      switch (row.id) {
+        case 'edition':
+          this.setDigital(delta ? delta > 0 : !this.digital);
+          if (!delta) this.closePanelSafely();
+          return;
+        case 'retry': this.prepareScore(); break;
+        case 'sound':
+          if (this.currentAccompaniment) this.cycleSound(delta || 1);
+          return;
+        case 'bpm': if (delta) this.adjustBpm(delta); return;
+        case 'beats': if (delta) this.setBeatsPerBar(this.beatsPerBar + delta); return;
+        case 'unit': if (delta) this.setBeatDenominator(this.beatDenominator + delta); return;
+        case 'metro': this.toggleMetronome(); break;
+        case 'track':
+          if (delta) return this.switchAccompaniment(delta);
           this.toggleAccompaniment();
-        }
-        return;
+          return;
+        case 'play': this.toggleFollow(); break;
+        case 'select': this.beginSelection(); break;
+        case 'restart': this.restartFollow(); break;
       }
-      if (this.panelIndex === 0) { if (key === 'left') this.adjustBpm(-1); if (key === 'right') this.adjustBpm(1); return; }
-      if (this.panelIndex === 1) {
-        if (key === 'left') this.setBeatsPerBar(this.beatsPerBar - 1);
-        if (key === 'right') this.setBeatsPerBar(this.beatsPerBar + 1);
-        return;
+      this.closePanelSafely();
+    },
+    cycleSound(delta) {
+      const count = this.accompaniments.length + 1;
+      const current = this.usingTrack ? this.accompanimentIndex + 1 : 0;
+      const next = (current + delta + count) % count;
+      if (!next) return this.setFollowMode('click');
+      this.setFollowMode('audio');
+      if (this.accompanimentIndex !== next - 1) this.switchAccompaniment(next - 1 - this.accompanimentIndex);
+    },
+    beginSelection() {
+      if (!this.entry) return;
+      this.pauseFollow();
+      this.selecting = !this.selecting;
+    },
+    consumeBack() {
+      if (this.selecting) { this.selecting = false; return true; }
+      if (this.digital && this.following) {
+        this.pauseFollow();
+        return true;
       }
-      if (this.panelIndex === 2) {
-        if (key === 'left') this.setBeatDenominator(this.beatDenominator - 1);
-        if (key === 'right') this.setBeatDenominator(this.beatDenominator + 1);
-        return;
+      if (this.enabled || this.isStartingMetronome) {
+        this.stopMetronome();
+        return true;
       }
-      if (this.panelIndex === 4) {
-        if (key === 'left') this.switchAccompaniment(-1);
-        if (key === 'right') this.switchAccompaniment(1);
+      if (this.audioStatus === 'playing') {
+        this.audioCtx.pause();
+        return true;
       }
+      return false;
     },
     ensureAudioMap() {
       if (this.audioByWork) return;
@@ -812,9 +952,9 @@ export default {
       this.loadedWorkId = workId;
       const listed = workId && this.audioByWork[workId];
       const source = Array.isArray(listed) ? listed : (!workId ? this.legacyAccompaniments : []);
-      this.accompaniments = (source || []).filter((item) => item && item.src);
-      const preferred = this.accompaniments.findIndex((item) => item.isDefault);
-      this.accompanimentIndex = preferred >= 0 ? preferred : 0;
+      this.accompaniments = (source || []).filter((item) => item && item.src)
+        .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
+      this.accompanimentIndex = 0;
       this.audioStatus = 'idle';
       this.mountAccompanimentAudio();
     },
@@ -824,15 +964,47 @@ export default {
       if (!current || typeof uni === 'undefined' || typeof uni.createInnerAudioContext !== 'function') return;
       const ctx = uni.createInnerAudioContext();
       ctx.autoplay = false;
-      ctx.src = current.src;
-      ctx.onPlay(() => { this.audioStatus = 'playing'; });
-      ctx.onPause(() => { this.audioStatus = 'paused'; });
+      this.audioCtx = ctx;
+      ctx.onPlay(() => {
+        if (ctx !== this.audioCtx) return;
+        if (this.digital && (!this.usingTrack || !this.following)) {
+          ctx.pause();
+          return;
+        }
+        this.audioStatus = 'playing';
+        if (this.digital) this.tickTrack();
+      });
+      ctx.onPause(() => {
+        if (ctx !== this.audioCtx || this.seekingTrack || this.audioStatus === 'ended') return;
+        this.audioStatus = 'paused';
+      });
       ctx.onStop(() => {
+        if (ctx !== this.audioCtx) return;
         if (this.audioStatus !== 'ended') this.audioStatus = 'idle';
       });
-      ctx.onEnded(() => { this.audioStatus = 'ended'; });
-      ctx.onError(() => { this.audioStatus = 'idle'; });
-      this.audioCtx = ctx;
+      ctx.onEnded(() => {
+        if (ctx !== this.audioCtx) return;
+        this.audioStatus = 'ended';
+        if (this.digital && this.usingTrack && this.following) {
+          this.trackSeconds = this.trackDuration;
+          this.showEvent(this.events.length - 1);
+          this.finishFollow();
+        }
+      });
+      ctx.onError(() => {
+        if (ctx !== this.audioCtx) return;
+        this.audioStatus = 'idle';
+        if (this.digital && this.usingTrack) {
+          this.stopFollow();
+          uni.showToast({ title: '伴奏加载失败，可切换为节拍器', icon: 'none' });
+        }
+      });
+      ctx.src = current.src;
+    },
+    stopAccompaniment() {
+      if (!this.audioCtx || this.audioStatus === 'idle') return;
+      try { this.audioCtx.stop(); } catch (e) { /* 忽略 */ }
+      this.audioStatus = 'idle';
     },
     destroyAccompanimentAudio() {
       if (!this.audioCtx) return;
@@ -854,18 +1026,26 @@ export default {
     },
     switchAccompaniment(delta) {
       if (this.accompaniments.length < 2) return;
+      if (this.digital) this.stopFollow();
       const count = this.accompaniments.length;
       this.accompanimentIndex = (this.accompanimentIndex + delta + count) % count;
       this.audioStatus = 'idle';
+      this.trackSeconds = 0;
+      this.trackDuration = 0;
       this.mountAccompanimentAudio();
     },
     onKeyDown(evt) {
       if (evt && evt.type === 'keyup') return;
       const key = resolveKey(evt);
       if (!key) return;
+      // #ifdef APP-PLUS
+      // 系统返回键由 onBackPress 统一处理，避免同一按键先暂停又立即退回曲库。
+      if (key === 'back') return;
+      // #endif
       const now = Date.now();
       const isRepeat = !!(evt && evt.repeat);
-      const panelStep = this.panelVisible && (key === 'up' || key === 'down');
+      const panelStep = (this.panelVisible && (key === 'up' || key === 'down'))
+        || (this.selecting && ['left', 'right', 'up', 'down'].includes(key));
       // 同一次按键会从页面和系统各来一次。方向键只合并这一对，避免跳行；
       // 设置面板里按住上下键时按重复节奏逐行移动。
       const gap = panelStep ? (isRepeat ? 80 : 36) : (key === 'enter' || key === 'menu' || key === 'back' ? 400 : 36);
@@ -885,6 +1065,10 @@ export default {
         return;
       }
 
+      if (this.selecting && ['left', 'right', 'up', 'down'].includes(key)) {
+        this.shiftSelection(key);
+        return;
+      }
       if (key === 'left' || key === 'right') {
         evt.preventDefault && evt.preventDefault();
         if (now < this.navBlockUntil) return;
@@ -897,21 +1081,43 @@ export default {
       else if (key === 'down') { evt.preventDefault && evt.preventDefault(); this.adjustBpm(-1); }
       else if (key === 'enter') {
         evt.preventDefault && evt.preventDefault();
-        this.toggleMetronome();
+        if (this.digital) this.toggleFollow();
+        else this.toggleMetronome();
       }
       else if (key === 'menu') { evt.preventDefault && evt.preventDefault(); this.openPanelSafely(); }
       else if (key === 'back') {
         evt.preventDefault && evt.preventDefault();
-        // 如果节拍器正在运行，先停止节拍器
-        if (this.enabled) {
-          this.stopMetronome();
-        } else {
-          // 节拍器已停止，退出页面
-          uni.navigateBack();
+        if (!this.consumeBack()) {
+          if (getCurrentPages().length > 1) uni.navigateBack();
+          else uni.reLaunch({ url: '/pages/score-list/index' });
         }
       }
     }
   }
+};
+</script>
+
+<script module="tvRemote" lang="renderjs">
+export default {
+  methods: {
+    listen(active, old, owner) {
+      // #ifdef APP-PLUS
+      // Android WebView 会把方向键用于原生焦点导航，必须在视图层阻止默认行为。
+      if (this.remoteCapture) window.removeEventListener('keydown', this.remoteCapture, true);
+      if (!active) return;
+      this.remoteCapture = event => {
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        owner.callMethod('onKeyDown', { key: event.key, repeat: event.repeat });
+      };
+      window.addEventListener('keydown', this.remoteCapture, true);
+      // #endif
+    },
+  },
+  beforeDestroy() {
+    if (this.remoteCapture) window.removeEventListener('keydown', this.remoteCapture, true);
+  },
 };
 </script>
 
@@ -1047,6 +1253,7 @@ export default {
   margin-bottom: 12px;
 }
 .score-wrap {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -1338,6 +1545,101 @@ export default {
 .page.is-uhd .right-section { padding-left: 18px; }
 .page.is-uhd .metro-bpm-row { margin: 28px 0 24px; }
 .page.is-uhd .metro-actions { margin-top: 28px; }
+.edition-tabs, .sound-option, .play-follow, .transport-options {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.edition-tabs {
+  margin-bottom: 1.75vh;
+  border-radius: 1vh;
+  padding: .4vh;
+  background: #252c35;
+}
+.edition-tabs > view {
+  flex: 1;
+  text-align: center;
+  line-height: 4.4vh;
+  font-size: 1.84vh;
+  font-weight: 600;
+  border-radius: .68vh;
+  color: #b8c4cf;
+}
+.edition-tabs .chosen { color: #17201e; background: #efba57; }
+.page .right-section .help, .retry-score, .track-change {
+  cursor: pointer;
+  color: #c2cbd4;
+  font-size: clamp(12px, 1.68vh, 40px);
+  line-height: 1.5;
+}
+.right-section .help { text-align: center; padding-top: 1.35vh; flex: none; }
+.retry-score, .track-change { display: block; color: #8bd3c3; margin-block: 1vh; }
+.is-digital .sidebar-panel { padding: 2.1vh 0; margin: 0; }
+.is-digital .sidebar-panel:first-child { padding-top: 0; }
+.is-digital .sheet-title {
+  font-size: 2.55vh;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  color: #f5f4f0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.is-digital .section-label, .is-digital .page-info, .is-digital .beat-caption, .is-digital .acc-status,
+.is-digital .metro-status, .is-digital .bpm-unit {
+  font-size: 1.75vh;
+  letter-spacing: .03em;
+}
+.is-digital .page-info { margin-top: 1.1vh; color: #b7c4d1; }
+.position-label { display: block; font-size: 2.02vh; margin-top: .8vh; font-weight: 650; color: #ffca69; }
+.is-digital .sound-choice .section-label { margin-bottom: 1vh; }
+.sound-option { min-height: 4.4vh; font-size: 2.12vh; color: #b6c2ca; }
+.sound-option.selected { color: #f7f9f8; font-weight: 650; }
+.radio { width: 1.5vh; height: 1.5vh; border: 2px solid #7a8992; border-radius: 50%; margin-right: 1.35vh; }
+.sound-option.selected .radio { background: #f6ba44; border-color: #f6ba44; box-shadow: inset 0 0 0 .31vh #141a21; }
+.is-digital .metro-block, .is-digital .track-block { flex: 1; min-height: 0; border-bottom: 0; }
+.is-digital .metro-header { margin-bottom: 0; }
+.is-digital .bpm-value { font-size: 4.8vh; margin-right: 1vh; }
+.is-digital .sig-label, .is-digital .metro-icon { display: none; }
+.is-digital .sig-side { margin-left: auto; }
+.is-digital .sig-value { font-size: 2.65vh; }
+.is-digital .metro-bpm-row { margin: 1.25vh 0 0; }
+.is-digital .beat-dots { padding: 1.8vh 0; }
+.is-digital .beat-dot { flex: 0 1 2.8vh; width: 2.8vh; height: 2.8vh; }
+.is-digital .beat-display { margin: 0; }
+.transport { flex: none; }
+.play-follow {
+  justify-content: space-between;
+  font-size: 2.5vh;
+  line-height: 1.2;
+  font-weight: 700;
+  background: #efba57;
+  color: #141919;
+  padding: 1.65vh 2vh;
+  border-radius: .85vh;
+}
+.play-follow.play-active { background: #8dd9c6; }
+.play-follow.busy { opacity: .55; }
+.engraving-loading {
+  position: absolute;
+  inset: 1.6vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fffdf8;
+  color: #373f47;
+  border-radius: 1vh;
+  font-size: 2.2vh;
+}
+.key-name { padding: .32vh .8vh; border: 1px solid currentColor; border-radius: .45vh; font-size: 1.43vh; }
+.transport-options { justify-content: space-between; margin-top: 1.15vh; font-size: 1.8vh; color: #e4edf1; }
+.transport-options text { padding: .45vh 0; }
+.page:not(.is-digital) .sidebar-panel { padding-block: 1.75vh; margin-bottom: 0; }
+.page:not(.is-digital) .beat-display { margin-bottom: 0; }
+.page:not(.is-digital) .metro-bpm-row { margin: 1.45vh 0; }
+.page:not(.is-digital) .beat-dots { padding-block: 1.5vh; }
 @media screen and (max-width: 1100px) {
   .left-section { padding-right: 20px; }
   .right-section { padding-left: 18px; }
@@ -1352,4 +1654,71 @@ export default {
   .start-btn { padding: 12px 10px; }
   .score-wrap { padding: 10px; }
 }
+@media screen and (max-height: 650px), screen and (max-width: 1020px) {
+  .left-section { padding-right: 12px; }
+  .right-section { padding-left: 8px; }
+  .page:not(.is-digital) .sidebar-panel { padding-block: 1.35vh; }
+  .sidebar-fest-mini { margin-bottom: 1vh; }
+  .mini-lunar, .mini-holiday, .section-label, .page-info, .acc-status, .metro-status, .beat-caption {
+    font-size: 1.85vh;
+    line-height: 1.3;
+    letter-spacing: 0;
+  }
+  .section-label { margin-bottom: 1vh; }
+  .season-mark { width: 8.6vh; height: 8.6vh; margin-left: .6vh; }
+  .current-time { font-size: 3.45vh; }
+  .current-date-cn { margin-top: 1vh; font-size: 1.83vh; white-space: nowrap; }
+  .sheet-title { font-size: 2.35vh; }
+  .page-info, .acc-status { margin-top: .6vh; }
+  .metro-icon, .sig-label { display: none; }
+  .metro-header { margin-bottom: 0; }
+  .bpm-value { font-size: 4.2vh; margin-right: .8vh; }
+  .bpm-unit { font-size: 1.75vh; margin-bottom: .4vh; }
+  .sig-side { margin-left: auto; }
+  .sig-value { font-size: 2.75vh; }
+  .beat-display, .beat-caption { margin-top: 0; }
+  .beat-dot { flex: 0 1 3.2vh; width: 3.2vh; height: 3.2vh; }
+  .page .right-section .help { font-size: 1.85vh; }
+}
+/* #ifdef H5 */
+/* A narrow browser preview can sit beside the editor instead of on a landscape TV. */
+@media screen and (max-aspect-ratio: 4/3) {
+  .page { padding: 2vh 2vw !important; flex-direction: column; }
+  .left-section { padding: 0; }
+  .score-wrap { padding: 6px; }
+  .right-section {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 2vw;
+    padding: 10px 4px 0;
+  }
+  .page .right-section .sidebar-panel { padding: 0; margin: 0; border: 0; }
+  .sidebar-fest-mini, .time-info-block, .section-label, .sig-label, .metro-icon, .key-name { display: none; }
+  .edition-block { grid-column: 1; grid-row: 1 / 3; }
+  .edition-tabs { margin-bottom: 8px; }
+  .edition-tabs > view { font-size: clamp(11px, 2vw, 17px); line-height: 30px; }
+  .page .sheet-title { font-size: clamp(14px, 2.5vw, 20px); }
+  .page .page-info, .position-label, .page .acc-status, .page .track-change, .page .right-section .help {
+    font-size: clamp(11px, 2.1vw, 16px);
+    margin: 4px 0 0;
+  }
+  .sound-choice { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .sound-option { font-size: clamp(13px, 2vw, 18px); min-height: 32px; }
+  .radio { width: 10px; height: 10px; margin-right: 5px; }
+  .metro-header, .beat-caption { display: none; }
+  .page .metro-block .metro-bpm-row, .page .beat-display { margin: 0; }
+  .page .metro-block .bpm-value { font-size: 26px; }
+  .page .metro-block .sig-side { margin-left: auto; }
+  .page .metro-block .sig-value { font-size: 16px; }
+  .page .metro-block .beat-dots { padding: 8px 0; }
+  .page .beat-dots .beat-dot { flex-basis: 14px; width: 14px; height: 14px; }
+  .transport { grid-column: 1 / -1; display: flex; align-items: center; gap: 6vw; margin-top: 6px; }
+  .play-follow { justify-content: center; width: 32%; padding: 11px 0; font-size: 16px; }
+  .transport-options { margin: 0; flex: 1; font-size: 14px; }
+  .right-section .help { grid-column: 1 / -1; padding-top: 0; }
+}
+/* #endif */
 </style>

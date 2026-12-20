@@ -228,6 +228,22 @@
             overflow: hidden;
         }
 
+        .score-link {
+            display: block;
+            text-decoration: none;
+            color: var(--brand);
+            background: color-mix(in oklch, var(--brand) 7%, var(--bg-elevated));
+            text-align: center;
+            font-size: 0.84rem;
+            line-height: 2.5rem;
+            font-weight: 650;
+        }
+
+        .score-link:hover, .score-link:focus-visible {
+            color: white;
+            background: var(--brand-hover);
+        }
+
         .card-head {
             padding: 0.62rem 0.68rem;
             display: flex;
@@ -676,6 +692,17 @@
             .thumb-wrap {
                 height: 70px;
             }
+            .card-head { flex: 1; }
+            .title-main {
+                display: -webkit-box;
+                -webkit-line-clamp: 2;
+                -webkit-box-orient: vertical;
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+            .card-body { padding: 0.4rem; }
+            .card-actions { width: 100%; justify-content: space-between; gap: 0; }
+            .card-actions .btn-icon { width: min(25%, 36px); }
 
             .header-actions .btn-primary,
             .header-actions .btn-ghost {
@@ -831,6 +858,7 @@
 
         let sheets = [];
         let works = [];
+        let scores = new Set();
         let library = [];
         let isLoading = false;
         let isUploading = false;
@@ -964,9 +992,10 @@
 
         async function loadSheets() {
             setLoading(true);
-            const [sheetRes, workRes] = await Promise.all([
+            const [sheetRes, workRes, scoreRes] = await Promise.all([
                 apiFetch('/api/sheets'),
-                apiFetch('/api/works')
+                apiFetch('/api/works'),
+                apiFetch('/api/scores').catch(() => null)
             ]);
             setLoading(false);
 
@@ -975,6 +1004,7 @@
             if (sheetRes.code === 200) {
                 sheets = sheetRes.data || [];
                 works = (workRes && workRes.code === 200 && workRes.data) || [];
+                scores = new Set(scoreRes?.code === 200 ? scoreRes.data : []);
                 rebuildLibrary();
                 updateCountText();
                 renderGrid();
@@ -1077,14 +1107,27 @@
                 const viewBtn = document.createElement('button');
                 viewBtn.type = 'button';
                 viewBtn.className = 'btn-icon view';
-                viewBtn.title = '查看';
-                viewBtn.setAttribute('aria-label', '查看');
+                viewBtn.title = '查看原图';
+                viewBtn.setAttribute('aria-label', '查看原图');
                 viewBtn.addEventListener('click', () => openPreview(sheet));
 
                 actions.append(upBtn, downBtn, viewBtn);
                 if (item.kind === 'sheet') actions.append(delBtn);
                 cardBody.append(actions);
-                card.append(cardHead, thumbWrap, cardBody);
+                const key = `${item.kind}-${item.id}`;
+                card.append(cardHead);
+                if (scores.has(key)) {
+                    const preview = document.createElement('a');
+                    preview.className = 'score-link';
+                    preview.href = `/web/score/?id=${encodeURIComponent(key)}`;
+                    preview.draggable = false;
+                    preview.setAttribute('aria-label', `${item.title} · 电子谱试听`);
+                    preview.append(thumbWrap, '电子谱试听');
+                    card.append(preview);
+                } else {
+                    card.append(thumbWrap);
+                }
+                card.append(cardBody);
 
                 card.addEventListener('dragstart', handleDragStart);
                 card.addEventListener('dragend', handleDragEnd);
@@ -1392,7 +1435,7 @@
             touchDragOverEl = null;
         }
 
-        async function handleTouchEnd() {
+        async function handleTouchEnd(event) {
             if (touchDragTimer) {
                 window.clearTimeout(touchDragTimer);
                 touchDragTimer = null;
@@ -1403,6 +1446,8 @@
                 touchDragOverEl = null;
                 return;
             }
+            // 长按拖动封面后，阻止浏览器再触发一次打开电子谱的点击。
+            if (event.cancelable) event.preventDefault();
             draggedItem.classList.remove('dragging');
             if (touchDragOverEl) {
                 touchDragOverEl.classList.remove('drag-over');

@@ -1,0 +1,30 @@
+{
+  "id": "sheet-110",
+  "title": "d小调双音音节",
+  "pages": [
+    {
+      "id": 110,
+      "source": "/public/uploads/20261204162342_IMG_20261204_114027.jpg",
+      "sha256": "6e7c91f8d682e3dce79efd78471e01e8f69ebfc7e03ba65e02efce6a40e3fc93",
+      "cleaning": {
+        "threshold": 132,
+        "erase": [
+          [0, 0, 39, 302],
+          [550, 0, 1267, 231]
+        ],
+        "thresholds": [
+          [0, 0, 294, 276, 85]
+        ],
+        "clear": [
+          [0, 177, 213, 253],
+          [0, 232, 123, 311],
+          [117, 251, 135, 302]
+        ],
+        "cuts": [0, 577, 1139]
+      },
+      "imageHash": "d64e4a01d6d8bad132c4028d09f192e2bd95881a0fc464948a8c25025dfeacbc",
+      "cuts": [0, 577, 1139]
+    }
+  ],
+  "xmlHash": "2bfb81b829ff171379162a68443df9e6213e4f7e3b47c9be48f9f523d271d99d"
+}

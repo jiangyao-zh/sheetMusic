@@ -1,128 +1,76 @@
-<!--
- * @Author: jiangyao
- * @Date: 2026-03-14 10:07:23
- * @LastEditors: jiangyao
- * @LastEditTime: 2026-04-02 22:06:04
- * @FilePath: /sheetMusic/tv/components/MetronomePanel.vue
- * @Description: Stage Night 节拍器设置面板
- *
- * Copyright (c) 2026 by JY, All Rights Reserved.
--->
 <template>
-  <view v-if="visible" class="panel">
-    <text class="panel-eyebrow">METRONOME</text>
-    <text class="panel-title">设置</text>
-    <view class="row" :class="{ active: activeIndex === 0 }">
-      <text class="label">BPM</text>
-      <text class="value">{{ bpm }}</text>
-    </view>
-    <view class="row" :class="{ active: activeIndex === 1 }">
-      <text class="label">拍号分子</text>
-      <text class="value">{{ beatsPerBar }}</text>
-    </view>
-    <view class="row" :class="{ active: activeIndex === 2 }">
-      <text class="label">拍号分母</text>
-      <text class="value">{{ beatDenominator }}</text>
-    </view>
-    <view class="row" :class="{ active: activeIndex === 3 }">
-      <text class="label">节拍器</text>
-      <text class="value action">{{ enabled ? "停止" : "启动" }}</text>
-    </view>
-    <view class="row" :class="{ active: activeIndex === 4 }">
-      <text class="label">伴奏</text>
-      <text class="value">{{ accompanimentLabel }}</text>
+  <view v-if="visible" class="settings-cover" @click.self="$emit('close')">
+    <view class="panel">
+      <view class="settings-head">
+        <text class="panel-title">播放设置</text>
+        <text class="close" @click="$emit('close')">返回</text>
+      </view>
+      <view v-for="(row, i) in rows" :key="row.id" class="row"
+        :class="{ active: activeIndex === i }" @click="$emit('action', i, 0)">
+        <text class="label">{{ row.label }}</text>
+        <view class="choice">
+          <text v-if="row.adjust" class="arrow" @click.stop="$emit('action', i, -1)">‹</text>
+          <text class="value">{{ row.value }}</text>
+          <text v-if="row.adjust" class="arrow" @click.stop="$emit('action', i, 1)">›</text>
+        </view>
+      </view>
+      <text class="help">上下选择 · 左右调整 · 确定执行</text>
     </view>
   </view>
 </template>
 
 <script>
 export default {
-  emits: ["toggle", "bpmDown", "bpmUp", "beatDown", "beatUp", "beatDenDown", "beatDenUp", "accPrev", "accNext", "accToggle", "close"],
   props: {
     visible: { type: Boolean, default: false },
     activeIndex: { type: Number, default: 0 },
-    bpm: { type: Number, default: 80 },
-    beatsPerBar: { type: Number, default: 4 },
-    beatDenominator: { type: Number, default: 4 },
-    enabled: { type: Boolean, default: false },
-    accompanimentLabel: { type: String, default: "无" }
-  }
+    rows: { type: Array, default: () => [] },
+  },
 };
 </script>
 
 <style scoped>
-.panel {
-  --sn-bg: #1a1f27;
-  --sn-teal: #2f6f6a;
-  --sn-gold: #c9a227;
-  --sn-ink: #e8ebe8;
-  --sn-muted: #8b949e;
+.settings-cover {
   position: fixed;
-  left: 50%;
-  top: 50%;
-  width: 560px;
-  max-width: calc(100vw - 112px);
-  max-height: calc(100vh - 96px);
-  overflow: auto;
-  border-radius: 10px;
-  background: rgba(26, 31, 39, 0.96);
-  border: 1px solid rgba(47, 111, 106, 0.45);
-  padding: 28px 28px 22px;
+  left: 0; top: 0; right: 0; bottom: 0;
   z-index: 999;
-  transform: translate(-50%, -50%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(5, 10, 14, 0.5);
+}
+.panel {
+  width: 65vh;
+  min-width: 450px;
+  max-width: 82vw;
+  box-sizing: border-box;
+  padding: 2.5vh;
+  border-radius: 1.8vh;
+  background: #191f26;
+  color: #f4f6f4;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
 }
-
-.panel-eyebrow {
-  display: block;
-  font-size: 11px;
-  letter-spacing: 2.5px;
-  color: var(--sn-muted);
-  font-weight: 600;
-  margin-bottom: 4px;
-}
-
-.panel-title {
-  display: block;
-  font-size: 32px;
-  font-weight: 700;
-  margin-bottom: 18px;
-  color: var(--sn-ink);
-}
-
+.settings-head, .row, .choice { display: flex; justify-content: space-between; align-items: center; }
+.settings-head { margin-bottom: 2vh; }
+.panel-title { font-weight: 700; font-size: 3.1vh; }
+.close, .row, .arrow { cursor: pointer; }
+.close, .help { color: #b1bcc4; font-size: 1.8vh; }
 .row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  border-radius: 6px;
-  padding: 16px 18px;
-  background: rgba(18, 21, 26, 0.55);
-  border: 1px solid transparent;
+  box-sizing: border-box;
+  min-height: 7.1vh;
+  margin-bottom: 0.7vh;
+  padding: 0 1.45vh;
+  border: 2px solid transparent;
+  border-radius: 0.8vh;
+  background: #12171d;
 }
-
-.row.active {
-  border-color: var(--sn-gold);
-  background: rgba(201, 162, 39, 0.12);
-}
-
-.label {
-  font-size: 22px;
-  color: var(--sn-muted);
-}
-
-.value {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--sn-ink);
-  font-variant-numeric: tabular-nums;
-}
-
-.value.action {
-  color: var(--sn-teal);
-}
-
-.row.active .value.action {
-  color: var(--sn-gold);
-}
+.row.active { border-color: #f2b73e; background: #3a3020; color: #ffcf6f; }
+.label { flex: none; padding-right: 2vh; font-size: 2.2vh; }
+.choice { justify-content: flex-end; min-width: 0; }
+.value { font-size: 2.25vh; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arrow { flex: none; padding: 0 1.2vh; font-size: 3.9vh; line-height: 1.4; color: #c9d4d9; }
+.row.active .arrow { color: #ffcf6f; }
+.arrow:first-child { padding-left: 0; }
+.arrow:last-child { padding-right: 0; }
+.help { display: block; text-align: center; padding-top: 1.1vh; }
 </style>

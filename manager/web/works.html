@@ -245,6 +245,9 @@
             gap: 12px;
             margin: 4px 0 28px;
         }
+        .work-entry { display: flex; align-items: center; gap: 10px; }
+        .work-entry .work-row { min-width: 0; }
+        .work-entry .btn { color: var(--brand); }
         .work-row {
             display: flex;
             align-items: center;
@@ -342,6 +345,7 @@
         const createCount = document.getElementById('createCount');
         let sheets = [];
         let works = [];
+        let scores = new Set();
         let createOrder = [];
         let editingId = null;
 
@@ -451,6 +455,7 @@
                 return;
             }
             list.innerHTML = `<div class="work-list">${works.map((work) => `
+                <div class="work-entry">
                     <button type="button" class="work-row" data-open="${work.id}">
                         <span>
                             <span class="item-title">${escapeHtml(work.title)}</span>
@@ -458,6 +463,8 @@
                         </span>
                         <span class="go">编辑</span>
                     </button>
+                    ${scores.has('work-' + work.id) ? `<a class="btn" href="/web/score/?id=work-${work.id}&amp;from=works">电子谱试听</a>` : ''}
+                </div>
                 `).join('')}</div>`;
         }
 
@@ -540,12 +547,14 @@
         }
 
         async function loadAll() {
-            const [sheetRes, workRes] = await Promise.all([
+            const [sheetRes, workRes, scoreRes] = await Promise.all([
                 api('/api/sheets'),
-                api('/api/works')
+                api('/api/works'),
+                api('/api/scores').catch(() => null)
             ]);
             sheets = (sheetRes && sheetRes.data) || [];
             works = (workRes && workRes.data) || [];
+            scores = new Set(scoreRes?.code === 200 ? scoreRes.data : []);
             render();
         }
 

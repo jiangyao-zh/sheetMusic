@@ -49,7 +49,7 @@ func AuthMiddleware() gin.HandlerFunc {
 	}
 }
 
-// DeviceAuthMiddleware 校验 TV 设备密钥，仅允许更新节拍等设备侧写接口。
+// DeviceAuthMiddleware 校验 TV 设备密钥，供电子谱读取和节拍写回使用。
 func DeviceAuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		secret := strings.TrimSpace(os.Getenv("TV_DEVICE_SECRET"))

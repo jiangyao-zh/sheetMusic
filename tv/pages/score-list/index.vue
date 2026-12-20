@@ -64,7 +64,7 @@
 
 <script>
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
-import { getMergedSheetList, refreshMetronomeSettings } from '@/src/api/sheetApi';
+import { flattenCatalog, getMergedSheetList, refreshMetronomeSettings } from '@/src/api/sheetApi';
 import { getApiHost } from '@/src/config/api';
 import { syncAllImages, getLocalSyncedImages, replaceLocalSyncedImages } from '@/src/utils/syncImages';
 import { ensureControlSession, isFourDigitSession } from '@/src/utils/controlSession';
@@ -88,42 +88,6 @@ const KEY_MAP = {
   96: 'enter',
   160: 'enter'
 };
-
-function flattenCatalog(items) {
-  const pages = [];
-  const audioByWork = {};
-  (items || []).forEach((item) => {
-    if (!item) return;
-    if (Array.isArray(item.pages) && item.pages.length) {
-      audioByWork[item.id] = item.accompaniments || [];
-      item.pages.forEach((page, index) => {
-        if (!page) return;
-        pages.push({
-          ...page,
-          workId: item.id,
-          workTitle: item.title || page.title,
-          workPageIndex: index,
-          workPageCount: item.pages.length,
-        });
-      });
-      return;
-    }
-    const page = { ...item };
-    delete page.pages;
-    delete page.accompaniments;
-    pages.push({
-      ...page,
-      workId: item.id,
-      workTitle: item.title,
-      workPageIndex: 0,
-      workPageCount: 1,
-    });
-    if (Array.isArray(item.accompaniments) && item.accompaniments.length) {
-      audioByWork[item.id] = item.accompaniments;
-    }
-  });
-  return { pages, audioByWork };
-}
 
 function resolveKey(evt) {
   if (typeof evt === 'number') {
@@ -495,7 +459,7 @@ export default {
       this.unbindKeys();
       uni.showModal({
         title: '同步确认',
-        content: '是否同步所有乐谱图片到本地？',
+        content: '是否同步原版图片、电子谱和伴奏到本地？',
         confirmText: '同步',
         cancelText: '取消',
         success: (res) => {

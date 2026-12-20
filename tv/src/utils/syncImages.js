@@ -12,6 +12,7 @@
  */
 
 import { fetchWorkList } from '@/src/api/sheetApi';
+import { loadScore } from '@/src/utils/scoreCache';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
 
 const SYNC_DIR = '_doc/sheet_images/';
@@ -147,7 +148,9 @@ export async function syncAllImages(onProgress) {
       });
     });
   });
-  console.log(`[Sync] 获取到 ${works.length} 首，${tasks.length} 个文件`);
+  const scores = works.filter(work => work.pages && work.pages[0] && work.pages[0].scoreVersion);
+  const total = tasks.length + scores.length;
+  console.log(`[Sync] 获取到 ${works.length} 首，${total} 个文件`);
 
   await ensureSyncDir();
   await clearSyncDir();
@@ -156,7 +159,7 @@ export async function syncAllImages(onProgress) {
   for (let i = 0; i < tasks.length; i++) {
     const task = tasks[i];
     if (onProgress) {
-      onProgress({ current: i + 1, total: tasks.length, title: task.title });
+      onProgress({ current: i + 1, total, title: task.title });
     }
     try {
       const localSrc = await downloadOneImage(task.url, localName(task.id, task.url));
@@ -164,6 +167,17 @@ export async function syncAllImages(onProgress) {
       console.log(`[Sync] (${i + 1}/${tasks.length}) ${task.title} ✓`);
     } catch (e) {
       console.error(`[Sync] (${i + 1}/${tasks.length}) ${task.title} ✗`, e);
+    }
+  }
+
+  for (const [index, work] of scores.entries()) {
+    if (onProgress) {
+      onProgress({ current: tasks.length + index + 1, total, title: `${work.title} · 电子谱` });
+    }
+    try {
+      await loadScore(work.id, work.pages);
+    } catch (error) {
+      console.warn('[Sync] 电子谱将在打开详情时重试', work.id, error.message);
     }
   }
 

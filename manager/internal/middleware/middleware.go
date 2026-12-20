@@ -54,7 +54,7 @@ func CORS() gin.HandlerFunc {
 		// 设置允许的跨域来源、方法、请求头。
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-		c.Header("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Request-ID")
+		c.Header("Access-Control-Allow-Headers", "Content-Type,Authorization,X-Request-ID,X-TV-Device-Token")
 		// 对预检请求直接返回，减少无效业务处理。
 		if c.Request.Method == http.MethodOptions {
 			c.AbortWithStatus(http.StatusNoContent)

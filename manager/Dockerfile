@@ -11,5 +11,7 @@ FROM alpine:latest
 RUN apk add --no-cache ca-certificates
 WORKDIR /root
 COPY --from=builder /app/gin_template .
+COPY --from=builder /app/web ./web
+COPY --from=builder /app/scores ./scores
 EXPOSE 8080
 CMD ["./gin_template"]

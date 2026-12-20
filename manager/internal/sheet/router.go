@@ -10,6 +10,7 @@ func RegisterRoutes(r *gin.Engine, handler *Handler) {
 		api.POST("/auth/login", handler.Login)
 		api.GET("/sheets/external", handler.ListExternal)
 		api.GET("/works/external", handler.ListExternalWorks)
+		api.GET("/works/external/:key/score", DeviceAuthMiddleware(), handler.TVScore)
 		api.PUT("/sheets/external/:id/metronome", DeviceAuthMiddleware(), handler.UpdateMetronome)
 
 		protected := api.Group("")
@@ -17,6 +18,8 @@ func RegisterRoutes(r *gin.Engine, handler *Handler) {
 		{
 			protected.POST("/sheets", handler.UploadSheet)
 			protected.GET("/sheets", handler.ListSheets)
+			protected.GET("/scores", handler.ListScores)
+			protected.GET("/scores/:key", handler.PreviewScore)
 			protected.PUT("/sheets/:id/sort", handler.SortSheet)
 			protected.PUT("/sheets/:id", handler.RenameSheet)
 			protected.DELETE("/sheets/:id", handler.DeleteSheet)

@@ -162,5 +162,10 @@ func (h *Handler) ListExternalWorks(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, Response{Code: 500, Msg: err.Error()})
 		return
 	}
+	for i, work := range works {
+		if manifest, err := currentScore(work); err == nil {
+			works[i].ScoreVersion = manifest.XMLHash
+		}
+	}
 	c.JSON(http.StatusOK, Response{Code: 200, Msg: "success", Data: works})
 }

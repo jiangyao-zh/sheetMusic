@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>电子谱试听 · 乐谱库</title>
+    <link rel="stylesheet" href="score.css">
+    <script defer src="assets/opensheetmusicdisplay.min.js"></script>
+    <script type="module" src="index.js"></script>
+</head>
+<body>
+    <main>
+        <header>
+            <nav>
+                <a id="back" href="/web/sheets.html">‹ 返回乐谱库</a>
+                <div class="downloads" id="downloads" hidden>
+                    <a id="source" target="_blank" rel="noopener">原始照片</a>
+                    <a id="clean" download>下载清图</a>
+                    <a id="xml" download>下载 MusicXML</a>
+                </div>
+            </nav>
+            <h1 id="title">电子谱试听</h1>
+        </header>
+        <p id="message" role="status">正在读取电子谱…</p>
+        <section id="controls" aria-label="校对与试听" hidden>
+            <div class="bar">
+                <div class="transport">
+                    <button id="play" class="primary">▶ 播放</button>
+                    <button id="stop">停止</button>
+                    <button id="restart">从头播放</button>
+                </div>
+                <div class="seek">
+                    <output id="current">0:00</output>
+                    <input id="seek" aria-label="播放进度" type="range" min="0" value="0" step="0.01">
+                    <output id="duration"></output>
+                </div>
+                <div class="tempo">
+                    <label for="tempo">速度</label>
+                    <input type="range" id="tempo" min="20" max="300" value="80">
+                    <output for="tempo" id="bpm"></output>
+                    <button id="reset" title="恢复每页设定的速度" aria-label="恢复每页设定的速度">↺</button>
+                </div>
+            </div>
+            <div class="tools">
+                <div class="switch" role="group" aria-label="显示模式">
+                    <button id="digital" aria-pressed="true">电子谱</button>
+                    <button id="compare" aria-pressed="false">逐行对照</button>
+                </div>
+                <select id="page" aria-label="跳至指定页"></select>
+                <div class="location">
+                    <span id="measure"></span>
+                    <button id="skip" hidden>跳过休止</button>
+                </div>
+                <div class="zoom" role="group" aria-label="缩放">
+                    <button id="out" aria-label="缩小">−</button>
+                    <button id="fit" title="恢复原始大小">100%</button>
+                    <button id="in" aria-label="放大">+</button>
+                </div>
+            </div>
+        </section>
+        <div id="score" aria-label="五线谱"></div>
+    </main>
+</body>
+</html>

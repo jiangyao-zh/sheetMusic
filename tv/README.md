@@ -9,7 +9,7 @@ TV 端用于大屏展示乐谱与节拍器，支持遥控器操作和手机扫�
 ### 当前功能
 - 列表页平铺显示 `static/scores` 下所有图片（不显示目录）
 - 缩略图统一尺寸，支持焦点移动与进入预览
-- 预览页左右切图，图片按屏幕居中完整显示
+- 详情页可切换原版图片和电子谱，支持节拍或伴奏跟谱、反复记号和自动翻页
 - 预览页节拍器显示（按当前乐谱的 BPM 与拍号）
 - 列表页提供二维码，手机扫码进入管理台
 - 手机管理台支持排序、上传并实时同步到大屏
@@ -17,7 +17,8 @@ TV 端用于大屏展示乐谱与节拍器，支持遥控器操作和手机扫�
 ### 与后台（manager）联动
 TV 端建议读取后台公开接口，不走后台登录态。
 
-- 接口：`GET /api/sheets/external`
+- 曲库接口 `GET /api/works/external` 按页序返回原图、节拍、伴奏及 `scoreVersion`
+- 电子谱接口 `GET /api/works/external/:key/score` 使用 `X-TV-Device-Token` 获取更新的 MusicXML
 - 字段：`id`、`title`、`thumbUrl`、`bpm`、`beatNumerator`、`beatDenominator`、`uploadTime`、`updatedAt`
 - 节拍写回：`PUT /api/sheets/external/:id/metronome`（请求头 `X-TV-Device-Token`，与 `.env` 中 `TV_DEVICE_SECRET` 一致）
 - 调整节拍时写回后台并更新本地缓存；打开列表/预览时只刷新节拍元数据，不轮询
@@ -68,12 +69,13 @@ npm run sync:www
 - `上/下/左/右`：焦点移动
 - `确认`：进入预览
 
-预览页：
-- `左/右`：上一张/下一张
-- `上/下`：BPM +1 / -1
-- `确认`：打开节拍器设置面板
-- `菜单`：打开节拍器设置面板
-- `返回`：节拍器运行时先停止，再次返回退出预览
+详情页
+
+- 按菜单键（键盘 M）打开设置，用左右键切换「原版图片 / 电子谱」。有多个伴奏时，在「跟谱方式」左右切换节拍器和各个伴奏版本。
+- 电子谱按确定键播放、暂停或继续。左右翻屏，上下调节节拍器速度。播放到曲末停在最后一页。
+- 在「选择起点」按确定，左右选音、上下换行，确定从选中音符起播。返回键退出选音或暂停播放，再按返回退出详情。
+- 列表页按菜单键同步图片、伴奏及电子谱。构建时从同仓库的 `manager/scores` 和 `manager/web/score` 读取校订谱及排版库。旧后台和离线缓存通过曲目、源文件和页序匹配内置谱。
+- 《新春乐》的两条伴奏使用录音时间标记。其他录音按页速和音频总时长估算，界面会提示。新增精确标记时，在 `src/data/scoreRecordings.js` 绑定谱面版本与录音文件，记录包含反复的四分音符位置和秒数。
 
 ## English
 
@@ -126,9 +128,8 @@ List page:
 - `Up/Down/Left/Right`: move focus
 - `OK`: enter preview
 
-Preview page:
-- `Left/Right`: previous/next image
-- `Up/Down`: BPM +1 / -1
-- `OK`: open metronome settings
-- `Menu`: open metronome settings
-- `Back`: stop the metronome if it is running, otherwise leave preview
+Preview page
+
+- Menu (keyboard M) opens settings. Select the photo or digital edition, then the metronome or an available backing track.
+- OK plays or pauses score following. Left/right turns screens and up/down changes the click tempo.
+- Select a starting note with left/right, change lines with up/down and confirm with OK. Back cancels selection, pauses playback or leaves the preview.

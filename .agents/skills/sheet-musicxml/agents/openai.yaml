@@ -1,0 +1,4 @@
+interface:
+  display_name: "曲库电子谱转写与校对"
+  short_description: "提取曲库原图、清理纸面、生成并校对 MusicXML，接入后台试听"
+  default_prompt: "请用 $sheet-musicxml 将指定曲目的照片清理、转写并在管理后台逐行校对试听。"

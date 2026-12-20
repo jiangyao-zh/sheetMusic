@@ -1,0 +1,7 @@
+VS Chamber Orchestra 2 Community Edition, Solo Violin / Arco Vib.
+Recorded by Sam Gossner & Simon Dalzell; sample cutting by Elan Hickler/Soundemote.
+Source: https://github.com/sgossner/VSCO-2-CE
+License: CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
+Solo Violin / Arco Vib / LLVln_ArcoVib_{pitch}_f.wav
+Pitches: G3 A3 C4 E4 G4 A4 C5 E5 G5 A5 C6 E6 G6 A6.
+Excerpts trimmed, mixed to mono, level matched, pitch calibrated and resampled to 32 kHz.

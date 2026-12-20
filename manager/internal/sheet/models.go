@@ -96,6 +96,7 @@ type WorkExternal struct {
 	SortOrder      int                     `json:"sortOrder"`
 	Pages          []SheetExternal         `json:"pages"`
 	Accompaniments []AccompanimentExternal `json:"accompaniments"`
+	ScoreVersion   string                  `json:"scoreVersion"`
 }
 
 type WorkDetail struct {
