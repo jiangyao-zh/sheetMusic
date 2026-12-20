@@ -163,7 +163,7 @@ func (h *Handler) ListExternalWorks(c *gin.Context) {
 		return
 	}
 	for i, work := range works {
-		if manifest, err := currentScore(work); err == nil {
+		if _, manifest, err := currentScore(work); err == nil {
 			works[i].ScoreVersion = manifest.XMLHash
 		}
 	}

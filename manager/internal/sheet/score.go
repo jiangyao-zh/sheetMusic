@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
-	"path/filepath"
+
+	"app/scores"
 
 	"github.com/gin-gonic/gin"
 )
@@ -30,8 +32,8 @@ type scorePage struct {
 	Image     []byte `json:"image,omitempty"`
 }
 
-func loadScoreManifest(dir string, work WorkExternal) (*scoreManifest, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+func loadScoreManifest(dir fs.FS, work WorkExternal) (*scoreManifest, error) {
+	data, err := fs.ReadFile(dir, "manifest.json")
 	if err != nil {
 		return nil, err
 	}
@@ -60,8 +62,8 @@ func loadScoreManifest(dir string, work WorkExternal) (*scoreManifest, error) {
 	return &manifest, nil
 }
 
-func readScoreAsset(path, expected string) ([]byte, error) {
-	data, err := os.ReadFile(path)
+func readScoreAsset(dir fs.FS, name, expected string) ([]byte, error) {
+	data, err := fs.ReadFile(dir, name)
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +74,39 @@ func readScoreAsset(path, expected string) ([]byte, error) {
 	return data, nil
 }
 
-func currentScore(work WorkExternal) (*scoreManifest, error) {
-	return loadScoreManifest(filepath.Join("scores", work.ID), work)
+func currentScore(work WorkExternal) (fs.FS, *scoreManifest, error) {
+	// Keep the manifest and its assets together, even when an upload is incomplete.
+	bundled, err := fs.Sub(scores.Assets, work.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, dir := range []fs.FS{
+		os.DirFS("web/scores/" + work.ID),
+		os.DirFS("scores/" + work.ID),
+		bundled,
+	} {
+		manifest, err := loadScoreManifest(dir, work)
+		if err == nil {
+			err = checkScoreFiles(dir, manifest)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		return dir, manifest, err
+	}
+	return nil, nil, fs.ErrNotExist
+}
+
+func checkScoreFiles(dir fs.FS, manifest *scoreManifest) error {
+	if _, err := fs.Stat(dir, "score.musicxml"); err != nil {
+		return err
+	}
+	for _, page := range manifest.Pages {
+		if _, err := fs.Stat(dir, fmt.Sprintf("%d.png", page.ID)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (h *Handler) ListScores(c *gin.Context) {
@@ -84,7 +117,7 @@ func (h *Handler) ListScores(c *gin.Context) {
 	}
 	keys := make([]string, 0, len(works))
 	for _, work := range works {
-		if _, err := currentScore(work); err == nil {
+		if _, _, err := currentScore(work); err == nil {
 			keys = append(keys, work.ID)
 		}
 	}
@@ -110,9 +143,7 @@ func (h *Handler) sendScore(c *gin.Context, withScans bool) {
 		if work.ID != c.Param("key") {
 			continue
 		}
-		// Resolve the path from the library's typed work/sheet ID, never from the request.
-		dir := filepath.Join("scores", work.ID)
-		manifest, err := currentScore(work)
+		dir, manifest, err := currentScore(work)
 		if errors.Is(err, os.ErrNotExist) {
 			break
 		}
@@ -120,7 +151,7 @@ func (h *Handler) sendScore(c *gin.Context, withScans bool) {
 			c.JSON(http.StatusConflict, Response{Code: 409, Msg: "电子谱目录异常，请重新生成"})
 			return
 		}
-		xml, err := readScoreAsset(filepath.Join(dir, "score.musicxml"), manifest.XMLHash)
+		xml, err := readScoreAsset(dir, "score.musicxml", manifest.XMLHash)
 		if err != nil {
 			c.JSON(http.StatusConflict, Response{Code: 409, Msg: "电子谱文件已变化，请重新生成"})
 			return
@@ -128,7 +159,7 @@ func (h *Handler) sendScore(c *gin.Context, withScans bool) {
 		if withScans {
 			for i := range manifest.Pages {
 				page := &manifest.Pages[i]
-				page.Image, err = readScoreAsset(filepath.Join(dir, fmt.Sprintf("%d.png", page.ID)), page.ImageHash)
+				page.Image, err = readScoreAsset(dir, fmt.Sprintf("%d.png", page.ID), page.ImageHash)
 				if err != nil {
 					c.JSON(http.StatusConflict, Response{Code: 409, Msg: "清图文件已变化，请重新生成"})
 					return

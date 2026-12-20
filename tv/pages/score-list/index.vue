@@ -1,5 +1,6 @@
 <template>
-  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400 }" :style="pageBoxStyle">
+  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400 }" :style="pageBoxStyle"
+    :remote="remoteBinding" :change:remote="tvRemote.listen">
     <view class="bg-layer"></view>
     <view class="spot-layer"></view>
     <view class="baseboard"></view>
@@ -89,6 +90,10 @@ const KEY_MAP = {
   160: 'enter'
 };
 
+function remoteTime() {
+  return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+}
+
 function resolveKey(evt) {
   if (typeof evt === 'number') {
     return KEY_MAP[evt] || '';
@@ -134,6 +139,9 @@ export default {
       safeY: 54,
       appKeyHandler: null,
       listenersBound: false,
+      listVisible: false,
+      remoteGeneration: 0,
+      opening: false,
       lastRemoteKey: '',
       lastRemoteAt: 0,
       lastRemoteType: '',
@@ -144,6 +152,9 @@ export default {
     };
   },
   computed: {
+    remoteBinding() {
+      return this.listenersBound ? this.remoteGeneration : 0;
+    },
     qrCodeUrl() {
       const apiHost = getApiHost();
       return `${apiHost}/public/uploads/qr_music.png`;
@@ -276,14 +287,17 @@ export default {
     }
   },
   onShow() {
+    this.listVisible = true;
+    this.opening = false;
     this.initLayout();
-    this.bindKeys();
+    this.recoverRemoteKeys();
     this.setScreenAlwaysOn();
     this.refreshMetronomeFromServer();
     disableAndroidTvFocusHighlight();
     blockAndroidTvDescendantFocus();
   },
   onHide() {
+    this.listVisible = false;
     this.unbindKeys();
     this.releaseScreenAlwaysOn();
   },
@@ -296,9 +310,11 @@ export default {
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', this.initLayout);
     }
-    this.bindKeys();
+    uni.$on('tv:foreground', this.recoverRemoteKeys);
   },
   onUnload() {
+    this.listVisible = false;
+    uni.$off('tv:foreground', this.recoverRemoteKeys);
     this.unbindKeys();
   },
   beforeDestroy() {
@@ -351,8 +367,15 @@ export default {
       }
       // #endif
     },
+    recoverRemoteKeys() {
+      if (!this.listVisible || this.modalVisible || this.opening) return;
+      this.lastRemoteKey = '';
+      this.lastRemoteAt = -Infinity;
+      this.unbindKeys();
+      this.bindKeys();
+    },
     bindKeys() {
-      if (this.listenersBound) return;
+      if (this.listenersBound || !this.listVisible || this.modalVisible || this.opening) return;
       this.appKeyHandler = (evt) => this.onKeyDown(evt);
       this.remoteClickHandler = (evt) => this.onRemoteClick(evt);
       if (typeof window !== 'undefined') {
@@ -364,6 +387,7 @@ export default {
         plus.key.addEventListener('keydown', this.appKeyHandler);
       }
       // #endif
+      this.remoteGeneration++;
       this.listenersBound = true;
     },
     unbindKeys() {
@@ -566,6 +590,7 @@ export default {
       this.focusedIndex = next;
     },
     openFocused() {
+      if (this.opening || !this.listVisible || this.modalVisible) return;
       const item = this.displayImages[this.focusedIndex];
       console.log('[openFocused] 打开详情页:', {
         syncBtnFocused: this.syncBtnFocused,
@@ -577,13 +602,18 @@ export default {
         console.error('[openFocused] 错误：未找到对应的乐谱项');
         return;
       }
-      this.unbindKeys();
       const flat = flattenCatalog(this.displayImages);
       const start = flat.pages.findIndex((page) => page.workId === item.id);
       uni.setStorageSync('sheet_flat_list', JSON.stringify(flat.pages));
       uni.setStorageSync('sheet_work_audio', JSON.stringify({ byWork: flat.audioByWork }));
+      this.opening = true;
+      this.unbindKeys();
       uni.navigateTo({
-        url: `/pages/score-preview/index?index=${start >= 0 ? start : 0}`
+        url: `/pages/score-preview/index?index=${start >= 0 ? start : 0}`,
+        fail: () => {
+          this.opening = false;
+          this.recoverRemoteKeys();
+        },
       });
     },
     stopRemoteEvent(evt) {
@@ -595,12 +625,14 @@ export default {
       if (this.modalVisible) return;
       // 遥控器确认键会在按键之后再点中当前原生焦点。同步按钮不再接收这次点击。
       this.stopRemoteEvent(evt);
-      if (Date.now() - this.lastRemoteAt < 400) return;
+      const now = remoteTime();
+      if (now - this.lastRemoteAt < 400) return;
       this.lastRemoteKey = 'enter';
-      this.lastRemoteAt = Date.now();
+      this.lastRemoteAt = now;
       this.openFocused();
     },
     onKeyDown(evt) {
+      if (!this.listenersBound || !this.listVisible || this.opening) return;
       if (evt && (evt.type === 'keyup' || evt.repeat)) return;
       const key = resolveKey(evt);
       if (!key) return;
@@ -608,7 +640,7 @@ export default {
         this.stopRemoteEvent(evt);
         return;
       }
-      const now = Date.now();
+      const now = remoteTime();
       const gap = key === 'enter' || key === 'menu' ? 400 : 36;
       if (key === this.lastRemoteKey && now - this.lastRemoteAt < gap) {
         this.stopRemoteEvent(evt);
@@ -632,6 +664,11 @@ export default {
     }
   }
 };
+</script>
+
+<script module="tvRemote" lang="renderjs">
+import tvRemote from '@/src/utils/tvRemote';
+export default tvRemote;
 </script>
 
 <style scoped>

@@ -1,24 +1,26 @@
 <template>
   <view class="page" :class="{ 'is-uhd': screenHeight >= 1400, 'is-digital': digital }" :style="pageBoxStyle"
-    :remote="listenersBound" :change:remote="tvRemote.listen">
+    :remote="remoteBinding" :change:remote="tvRemote.listen">
     <view class="bg-layer"></view>
     <view class="spot-layer"></view>
 
     <view class="left-section">
       <view class="score-wrap">
         <DigitalScore
-          v-if="digitalScore && (digital || events.length)"
-          v-show="digital"
+          v-if="digitalScore"
+          :class="{ 'preparing-score': !digital }"
+          :aria-hidden="!digital"
           :key="digitalScore.id + digitalScore.version"
           :score="digitalScore"
           :position="position"
+          :follow-state="followVisual"
           @ready="onScoreReady"
           @select="selectNote"
           @failed="onScoreFailure"
         />
         <view v-if="digital && !entry" class="engraving-loading"><text>正在排版五线谱…</text></view>
         <view v-if="!digital && !currentImage" class="empty">未找到图片。</view>
-        <view v-else-if="!digital" class="canvas">
+        <view v-else-if="!digital" class="canvas" :class="{ 'over-score': digitalScore }">
           <image class="score-image" :src="currentImage" mode="aspectFit" :show-menu-by-longpress="true" :fade-show="false" @load="onImageLoad" @error="onImageError" />
           <image v-if="preloadSrc" class="score-preload" :src="preloadSrc" mode="aspectFit" />
           <view v-if="imageLoadError" class="img-error">
@@ -106,9 +108,8 @@
         <text v-if="digital && accompaniments.length > 1" class="track-change" @click="switchAccompaniment(1)">切换伴奏版本</text>
       </view>
       <view v-if="digital" class="transport">
-        <view class="play-follow" :class="{ 'play-active': following, busy: !entry }" @click="toggleFollow">
+        <view class="play-follow" :class="{ busy: !entry }" @click="toggleFollow">
           <text>{{ selecting ? '从这里播放' : playLabel }}</text>
-          <text class="key-name">确定</text>
         </view>
         <view class="transport-options">
           <text @click="beginSelection">{{ selecting ? '取消选音' : '选择起点' }}</text>
@@ -123,7 +124,6 @@
 
     <MetronomePanel
       :visible="panelVisible"
-      :active-index="panelIndex"
       :rows="settingsRows"
       @action="panelAction"
       @close="closePanelSafely"
@@ -134,7 +134,7 @@
 
 <script>
 import { getFlatImagesFromStatic } from '@/src/data/flatImages';
-import { flattenCatalog, getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
+import { flattenCatalog, getMergedSheetList, mergeAccompaniments, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
 import { formatChineseDate, getCalendarExtra, solarTermImageIndex } from '@/src/utils/calendarCn';
@@ -143,7 +143,7 @@ import { readTvViewport } from '@/src/utils/tvViewport';
 import MetronomePanel from '@/components/MetronomePanel.vue';
 import DigitalScore from '@/components/DigitalScore.vue';
 import { screenAt } from '@/src/utils/scoreTiming';
-import follow from './follow';
+import follow, { now as monotonicNow } from './follow';
 
 const KEY_MAP = {
   4: 'back', 13: 'enter', 19: 'up', 20: 'down', 21: 'left', 22: 'right',
@@ -185,7 +185,7 @@ export default {
       images: [],
       pageIndex: 0,
       panelVisible: false,
-      panelIndex: 0,
+      panelSelection: '',
       bpm: 80,
       beatsPerBar: 4,
       beatDenominator: 4,
@@ -206,6 +206,7 @@ export default {
       lastRemoteKey: '',
       lastRemoteAt: 0,
       listenersBound: false,
+      remoteGeneration: 0,
       appKeyHandler: null,
       panelCloseLockUntil: 0,
       lastNavAt: 0,
@@ -227,6 +228,9 @@ export default {
     };
   },
   computed: {
+    remoteBinding() {
+      return this.listenersBound ? this.remoteGeneration : 0;
+    },
     pageBoxStyle() {
       return {
         width: `${this.screenWidth}px`,
@@ -310,7 +314,8 @@ export default {
           rows.push({ id: 'track', label: '伴奏', value: this.accompanimentLabel, adjust: this.accompaniments.length > 1 });
         }
       }
-      return rows;
+      const selected = rows.some(row => row.id === this.panelSelection) ? this.panelSelection : rows[0]?.id;
+      return rows.map(row => ({ ...row, selected: row.id === selected }));
     },
     accompanimentLabel() {
       return this.currentAccompaniment ? this.currentAccompaniment.title : '无';
@@ -357,21 +362,16 @@ export default {
       this.audioByWork = flat.audioByWork;
       try { uni.setStorageSync('sheet_work_audio', JSON.stringify({ byWork: flat.audioByWork })); } catch (e) { /* 仅本次生效 */ }
     }
-    this.images = await refreshMetronomeSettings(this.images);
     if (this.disposed) return;
-    try {
-      uni.setStorageSync('sheet_flat_list', JSON.stringify(this.images));
-    } catch (e) {
-      // ignore
-    }
     this.pageIndex = Math.max(0, Math.min(this.images.length - 1, Number((query && query.index) || 0)));
     this.loadCurrentBpm();
     this.initAudio();
     this.loadAccompaniment();
     this.prepareScore();
+    this.refreshPreviewCatalog(this.images);
   },
   onBackPress() {
-    const now = Date.now();
+    const now = monotonicNow();
     if (this.panelVisible) {
       this.closePanelSafely();
       return true;
@@ -384,8 +384,9 @@ export default {
   },
   onShow() {
     this.initViewport();
-    this.navBlockUntil = Date.now() + 900;
-    this.bindKeys();
+    this.previewVisible = true;
+    this.recoverRemoteKeys('page-show');
+    this.navBlockUntil = monotonicNow() + 900;
     if (!this.audioMode) this.initAudio();
     this.startTimeClock();
     this.setScreenAlwaysOn();
@@ -394,6 +395,8 @@ export default {
     setTimeout(() => disableAndroidTvFocusHighlight(), 120);
   },
   onHide() {
+    this.previewVisible = false;
+    this.recordRemote('page-hide');
     if (this.digital) this.pauseFollow();
     this.unbindKeys();
     this.stopTimeClock();
@@ -401,10 +404,16 @@ export default {
   },
   mounted() {
     this.initViewport();
+    // #ifdef APP-PLUS
+    uni.$on('tv:foreground', this.onAppForeground);
+    // #endif
     if (typeof window !== 'undefined') {
       window.addEventListener('resize', this.initViewport);
+      // #ifdef H5
+      window.addEventListener('focus', this.onPreviewFocus);
+      document.addEventListener('visibilitychange', this.onPreviewFocus);
+      // #endif
     }
-    this.bindKeys();
   },
   onUnload() {
     this.cleanup();
@@ -413,6 +422,60 @@ export default {
     this.cleanup();
   },
   methods: {
+    async refreshPreviewCatalog(initial) {
+      const editedAt = initial.map(item => item.localMetronomeUpdatedAt);
+      let catalog;
+      const refreshed = await refreshMetronomeSettings(initial, works => { catalog = works; });
+      if (this.disposed || this.images !== initial || refreshed === initial) return;
+      const before = this.currentWork;
+      this.images = refreshed.map((page, index) => {
+        const live = initial[index];
+        if (live?.id !== page?.id || live.localMetronomeUpdatedAt === editedAt[index]) return page;
+        const { bpm, beatsPerBar, beatDenominator, localMetronomeUpdatedAt } = live;
+        return { ...page, bpm, beatsPerBar, beatDenominator, localMetronomeUpdatedAt };
+      });
+      try { uni.setStorageSync('sheet_flat_list', JSON.stringify(this.images)); } catch (e) { /* optional cache */ }
+      const after = this.currentWork;
+      if (!after) return;
+      if (catalog) {
+        this.ensureAudioMap();
+        for (const work of catalog) {
+          this.audioByWork[work.id] = mergeAccompaniments(this.audioByWork[work.id], work.accompaniments);
+        }
+        try { uni.setStorageSync('sheet_work_audio', JSON.stringify({ byWork: this.audioByWork })); } catch (e) { /* optional cache */ }
+        this.loadAccompaniment(true);
+      }
+      const edition = work => JSON.stringify(work?.pages.map(({ id, sourcePath, workPageIndex }) => [id, sourcePath, workPageIndex]));
+      const versionChanged = after.pages.some((page, i) => page.scoreVersion !== before?.pages[i]?.scoreVersion
+        && page.scoreVersion !== this.digitalScore?.version);
+      this.loadCurrentBpm();
+      if (before?.id !== after.id || edition(before) !== edition(after) || versionChanged) {
+        this.stopFollow();
+        this.stopAccompaniment();
+        this.prepareScore();
+      } else {
+        this.retimeFollow();
+      }
+    },
+    recordRemote(action, key = '') {
+      if (!this.remoteTrace) this.remoteTrace = [];
+      this.remoteTrace.push({ at: monotonicNow(), action, key, page: this.pageIndex, event: this.position });
+      if (this.remoteTrace.length > 32) this.remoteTrace.shift();
+    },
+    onPreviewFocus() {
+      if (document.visibilityState !== 'hidden') this.recoverRemoteKeys('view-focus');
+    },
+    onAppForeground() {
+      this.recoverRemoteKeys('app-foreground');
+    },
+    recoverRemoteKeys(reason) {
+      if (!this.previewVisible || this.disposed) return;
+      this.lastRemoteAt = this.lastNavAt = -Infinity;
+      this.panelCloseLockUntil = this.navBlockUntil = 0;
+      this.lastRemoteKey = '';
+      this.bindKeys();
+      this.recordRemote(reason);
+    },
     setScreenAlwaysOn() {
       // #ifdef APP-PLUS
       if (typeof plus !== 'undefined' && plus.device) {
@@ -446,6 +509,7 @@ export default {
         plus.key.addEventListener('keydown', this.appKeyHandler);
       }
       // #endif
+      this.remoteGeneration++;
       this.listenersBound = true;
     },
     unbindKeys() {
@@ -485,10 +549,18 @@ export default {
     },
     cleanup() {
       this.disposed = true;
+      this.previewVisible = false;
+      // #ifdef APP-PLUS
+      uni.$off('tv:foreground', this.onAppForeground);
+      // #endif
       this.scoreRequest = (this.scoreRequest || 0) + 1;
       this.stopFollow();
       if (typeof window !== 'undefined') {
         window.removeEventListener('resize', this.initViewport);
+        // #ifdef H5
+        window.removeEventListener('focus', this.onPreviewFocus);
+        document.removeEventListener('visibilitychange', this.onPreviewFocus);
+        // #endif
       }
       this.unbindKeys();
       this.stopMetronome();
@@ -778,7 +850,6 @@ export default {
     },
     turnPage(delta) {
       if (!this.totalPages) return;
-      if (this.digital && !this.entry) return;
       if (this.digital && this.turnScreen(delta)) return;
       const next = this.pageIndex + delta;
       if (next < 0 || next >= this.totalPages) return;
@@ -800,6 +871,8 @@ export default {
       if (!sameWork) {
         this.loadAccompaniment();
         this.prepareScore();
+      } else if (this.entry) {
+        this.resetPosition();
       }
     },
     loadCurrentBpm() {
@@ -837,14 +910,14 @@ export default {
       this.selecting = false;
       this.adjustedOption = '';
       this.panelVisible = true;
-      this.panelIndex = 0;
+      this.panelSelection = this.settingsRows[0]?.id || '';
       this.panelCloseLockUntil = 0;
-      this.navBlockUntil = Date.now() + 900;
+      this.navBlockUntil = monotonicNow() + 900;
     },
     closePanelSafely() {
       this.panelVisible = false;
-      this.panelCloseLockUntil = Date.now() + 800;
-      this.navBlockUntil = Date.now() + 900;
+      this.panelCloseLockUntil = monotonicNow() + 800;
+      this.navBlockUntil = monotonicNow() + 900;
       this.flushMetronomePersist();
     },
     stopRemoteEvent(evt) {
@@ -853,17 +926,23 @@ export default {
       evt.stopPropagation && evt.stopPropagation();
     },
     updatePanelByKey(key) {
-      if (key === 'up' || key === 'down') this.adjustedOption = '';
-      if (key === 'up') { this.panelIndex = Math.max(0, this.panelIndex - 1); return; }
-      if (key === 'down') { this.panelIndex = Math.min(this.settingsRows.length - 1, this.panelIndex + 1); return; }
+      const rows = this.settingsRows;
+      const index = rows.findIndex(row => row.selected);
+      if (index < 0) return;
+      if (key === 'up' || key === 'down') {
+        this.adjustedOption = '';
+        const next = rows[index + (key === 'up' ? -1 : 1)];
+        if (next) this.panelSelection = next.id;
+        return;
+      }
       if (['enter', 'left', 'right'].includes(key)) {
-        this.panelAction(this.panelIndex, key === 'left' ? -1 : key === 'right' ? 1 : 0);
+        this.panelAction(rows[index].id, key === 'left' ? -1 : key === 'right' ? 1 : 0);
       }
     },
-    panelAction(index, delta) {
-      const row = this.settingsRows[index];
+    panelAction(id, delta) {
+      const row = this.settingsRows.find(item => item.id === id);
       if (!row || (delta && !row.adjust)) return;
-      this.panelIndex = index;
+      this.panelSelection = row.id;
       // After choosing an edition or a recording with the arrows, OK confirms
       // that choice rather than immediately cycling to the next one.
       if (!delta && this.adjustedOption === row.id) {
@@ -939,17 +1018,26 @@ export default {
       this.audioByWork = byWork;
       this.legacyAccompaniments = payload && Array.isArray(payload.accompaniments) ? payload.accompaniments : [];
     },
-    loadAccompaniment() {
+    loadAccompaniment(refresh = false) {
       this.ensureAudioMap();
       const page = this.images[this.pageIndex] || {};
-      const workId = page.workId || '';
-      if (workId && workId === this.loadedWorkId) return;
+      const workId = page.workId || page.id;
+      if (!refresh && workId === this.loadedWorkId) return;
+      const old = workId === this.loadedWorkId ? this.currentAccompaniment : null;
       this.loadedWorkId = workId;
       const listed = workId && this.audioByWork[workId];
-      const source = Array.isArray(listed) ? listed : (!workId ? this.legacyAccompaniments : []);
-      this.accompaniments = (source || []).filter((item) => item && item.src)
+      const source = Array.isArray(listed) ? listed : (!page.workId ? this.legacyAccompaniments : []);
+      const next = (source || []).filter((item) => item && item.src)
         .sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault));
-      this.accompanimentIndex = 0;
+      const sameTrack = old ? next.findIndex(item => item.id === old.id && item.src === old.src) : -1;
+      if (refresh && old && sameTrack < 0 && (this.following || this.audioStatus === 'playing')) return;
+      this.accompaniments = next;
+      this.accompanimentIndex = Math.max(sameTrack, 0);
+      if (sameTrack >= 0 || (!old && !next.length && !this.audioCtx)) return;
+      if (refresh && !this.following) {
+        if (!next.length) this.followMode = 'click';
+        else if (!old && this.followStatus === 'idle') this.followMode = 'audio';
+      }
       this.audioStatus = 'idle';
       this.mountAccompanimentAudio();
     },
@@ -1037,7 +1125,8 @@ export default {
       // 系统返回键由 onBackPress 统一处理，避免同一按键先暂停又立即退回曲库。
       if (key === 'back') return;
       // #endif
-      const now = Date.now();
+      if (!this.previewVisible || this.disposed) return;
+      const now = monotonicNow();
       const isRepeat = !!(evt && evt.repeat);
       const panelStep = (this.panelVisible && (key === 'up' || key === 'down'))
         || (this.selecting && ['left', 'right', 'up', 'down'].includes(key));
@@ -1049,10 +1138,11 @@ export default {
         return;
       }
       if (isRepeat && !panelStep) return;
+      this.recordRemote('received', key);
       this.lastRemoteKey = key;
       this.lastRemoteAt = now;
       this.stopRemoteEvent(evt);
-      if (!this.panelVisible && now < this.panelCloseLockUntil) return;
+      if (!this.panelVisible && now < this.panelCloseLockUntil) return this.recordRemote('panel-lock', key);
 
       if (this.panelVisible) {
         this.updatePanelByKey(key);
@@ -1066,11 +1156,12 @@ export default {
       }
       if (key === 'left' || key === 'right') {
         evt.preventDefault && evt.preventDefault();
-        if (now < this.navBlockUntil) return;
+        if (now < this.navBlockUntil) return this.recordRemote('navigation-lock', key);
         if (now - this.lastNavAt < 220) return;
         this.lastNavAt = now;
         if (key === 'left') this.prevPage();
         else this.nextPage();
+        this.recordRemote('navigation-result', key);
       }
       else if (key === 'up') { evt.preventDefault && evt.preventDefault(); this.adjustBpm(1); }
       else if (key === 'down') { evt.preventDefault && evt.preventDefault(); this.adjustBpm(-1); }
@@ -1093,27 +1184,8 @@ export default {
 </script>
 
 <script module="tvRemote" lang="renderjs">
-export default {
-  methods: {
-    listen(active, old, owner) {
-      // #ifdef APP-PLUS
-      // Android WebView 会把方向键用于原生焦点导航，必须在视图层阻止默认行为。
-      if (this.remoteCapture) window.removeEventListener('keydown', this.remoteCapture, true);
-      if (!active) return;
-      this.remoteCapture = event => {
-        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        owner.callMethod('onKeyDown', { key: event.key, repeat: event.repeat });
-      };
-      window.addEventListener('keydown', this.remoteCapture, true);
-      // #endif
-    },
-  },
-  beforeDestroy() {
-    if (this.remoteCapture) window.removeEventListener('keydown', this.remoteCapture, true);
-  },
-};
+import tvRemote from '@/src/utils/tvRemote';
+export default tvRemote;
 </script>
 
 <style scoped>
@@ -1256,15 +1328,27 @@ export default {
   margin-bottom: 12px;
 }
 .score-wrap {
+  --paper-gap: 14px;
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
   border-radius: 14px;
   background: var(--sn-bg-elevated);
-  padding: 14px;
+  padding: var(--paper-gap);
   display: flex;
   border: 1px solid var(--sn-line);
+}
+.preparing-score {
+  opacity: 0;
+  pointer-events: none;
+}
+.canvas.over-score {
+  position: absolute;
+  top: var(--paper-gap);
+  bottom: var(--paper-gap);
+  left: var(--paper-gap);
+  right: var(--paper-gap);
 }
 .canvas {
   flex: 1;
@@ -1622,7 +1706,7 @@ export default {
 .is-digital .beat-display { margin: 0; }
 .transport { flex: none; }
 .play-follow {
-  justify-content: space-between;
+  justify-content: center;
   font-size: 2.5vh;
   line-height: 1.2;
   font-weight: 700;
@@ -1631,7 +1715,6 @@ export default {
   padding: 1.65vh 2vh;
   border-radius: .85vh;
 }
-.play-follow.play-active { background: #8dd9c6; }
 .play-follow.busy { opacity: .55; }
 .engraving-loading {
   position: absolute;
@@ -1644,7 +1727,6 @@ export default {
   border-radius: 1vh;
   font-size: 2.2vh;
 }
-.key-name { padding: .32vh .8vh; border: 1px solid currentColor; border-radius: .45vh; font-size: 1.43vh; }
 .transport-options { justify-content: space-between; margin-top: 1.15vh; font-size: 1.8vh; color: #e4edf1; }
 .transport-options text { padding: .45vh 0; }
 .page:not(.is-digital) .sidebar-panel { padding-block: 1.75vh; margin-bottom: 0; }
@@ -1662,7 +1744,7 @@ export default {
   .beat-display { margin-top: 6px; margin-bottom: 16px; }
   .beat-dots { padding: 14px 0 16px; }
   .start-btn { padding: 12px 10px; }
-  .score-wrap { padding: 10px; }
+  .score-wrap { --paper-gap: 10px; }
 }
 @media screen and (max-height: 650px), screen and (max-width: 1020px) {
   .left-section { padding-right: 12px; }
@@ -1695,7 +1777,7 @@ export default {
 @media screen and (max-aspect-ratio: 4/3) {
   .page { padding: 2vh 2vw !important; flex-direction: column; }
   .left-section { padding: 0; }
-  .score-wrap { padding: 6px; }
+  .score-wrap { --paper-gap: 6px; }
   .right-section {
     flex: none;
     width: 100%;
@@ -1706,7 +1788,7 @@ export default {
     padding: 10px 4px 0;
   }
   .page .right-section .sidebar-panel { padding: 0; margin: 0; border: 0; }
-  .section-label, .sig-label, .metro-icon, .key-name { display: none; }
+  .section-label, .sig-label, .metro-icon { display: none; }
   .sidebar-calendar { grid-column: 1 / -1; grid-row: 1; }
   .sidebar-fest-mini { justify-content: space-between; text-align: left; }
   .season-mark { width: 44px; height: 44px; }

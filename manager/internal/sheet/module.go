@@ -3,6 +3,9 @@ package sheet
 import (
 	"app/internal/config"
 	"log"
+	"net/http"
+	"path"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/driver/mysql"
@@ -27,7 +30,19 @@ func InitModule(r *gin.Engine, cfg *config.Config) {
 
 	RegisterRoutes(r, handler)
 	r.Static("/public/uploads", "./public/uploads")
-	r.Static("/web", "./web")
+	registerWeb(r)
+}
+
+func registerWeb(r *gin.Engine) {
+	web := r.Group("/web", func(c *gin.Context) {
+		name := path.Clean("/" + c.Param("filepath"))
+		if name == "/scores" || strings.HasPrefix(name, "/scores/") {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
+		c.Next()
+	})
+	web.Static("/", "./web")
 }
 
 func ensureSheetColumns(db *gorm.DB) error {

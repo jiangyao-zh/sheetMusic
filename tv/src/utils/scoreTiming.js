@@ -46,9 +46,73 @@ export function tempoMap(events, pages) {
   return points;
 }
 
+// Keep the original score coordinates for seeking and animation. Only the
+// metronome compresses the span of a printed multi-measure rest to one bar.
+export function practiceTempoMap(events, pages) {
+  const points = [[0, 0]];
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    const group = restGroupWindow(events, i);
+    const page = pages[event.page];
+    const beatSeconds = 60 / (page.bpm || 80);
+    const denominator = page.beatDenominator || page.beat_denominator || 4;
+    const [start, time] = points[points.length - 1];
+    if (group && group.first === i) {
+      const beats = page.beatsPerBar || page.beatNumerator || page.beat_numerator || 4;
+      const before = (group.start - start) * denominator / 4;
+      const groupTime = time + before * beatSeconds;
+      if (group.start > start) points.push([group.start, groupTime]);
+      points.push([group.end, groupTime + beats * beatSeconds]);
+      i = group.last;
+    } else if (events[i + 1]?.page !== event.page) {
+      points.push([event.end, time + (event.end - start) * denominator / 4 * beatSeconds]);
+    }
+  }
+  return points;
+}
+
+export function practicePulse(points, quarter, bpm) {
+  let segment = points.length - 2;
+  while (segment > 0 && points[segment][0] > quarter + 1e-7) segment--;
+  const elapsed = interpolate(points, quarter) - points[segment][1];
+  return { segment, beat: Math.max(0, elapsed * bpm / 60) };
+}
+
 export function recordingMap(tempo, calibration, duration) {
   if (calibration) return calibration;
   if (!(duration > 0 && Number.isFinite(duration))) return null;
   const scale = duration / tempo[tempo.length - 1][1];
   return tempo.map(([beat, time]) => [beat, time * scale]);
+}
+
+export function missedVisualNotes(events, from, to, map) {
+  if (from == null || to - from < 2 || to - from > 12) return [];
+  if (interpolate(map, events[to].start) - interpolate(map, events[from].end) > 0.35) return [];
+  const indices = [];
+  for (let i = from + 1; i < to; i++) {
+    const event = events[i];
+    if (!event.rest && event.end - event.start <= 0.25 + 1e-7) indices.push(i);
+  }
+  return indices;
+}
+
+export function restProgress(event, quarter, denominator) {
+  if (!event.fullRest) return null;
+  const scale = denominator / 4;
+  const beats = Math.max(1, Math.ceil((event.end - event.start) * scale - 1e-7));
+  const beat = Math.min(beats, Math.max(1, Math.floor((quarter - event.start) * scale + 1e-7) + 1));
+  return { beat, beats };
+}
+
+export function restGroupWindow(events, index) {
+  const event = events[index];
+  const group = event?.fullRest && event.restGroup;
+  if (!group || group[1] < 2) return null;
+  const first = index - group[0] + 1;
+  const last = first + group[1] - 1;
+  const start = events[first];
+  const end = events[last];
+  if (!start?.fullRest || !end?.fullRest || start.pass !== event.pass || end.pass !== event.pass
+      || start.bar !== event.bar - group[0] + 1 || end.bar !== start.bar + group[1] - 1) return null;
+  return { first, last, start: start.start, end: end.end };
 }

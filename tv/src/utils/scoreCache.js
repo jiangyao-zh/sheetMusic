@@ -7,8 +7,8 @@ import { getApiHost } from '@/src/config/api';
 const bundled = __TV_SCORES__;
 const pending = new Map();
 
-function matches(score, key, pages) {
-  if (!score || score.id !== key || !score.musicxml || !Array.isArray(score.pages)) return false;
+function matches(score, key, pages, local = false) {
+  if (!score || score.id !== key || (!local && !score.musicxml) || !Array.isArray(score.pages)) return false;
   if (pages.length !== score.pages.length || !pages.length) return false;
   return pages.every((page, index) => {
     const expected = score.pages[index];
@@ -27,7 +27,7 @@ export async function loadScore(key, pages) {
   const version = pages[0].scoreVersion;
   if (version === '') return null;
   const storageKey = `tv_score:${getApiHost()}:${key}`;
-  if (matches(bundled[key], key, pages)) return bundled[key];
+  if (matches(bundled[key], key, pages, true)) return bundled[key];
   try {
     const stored = uni.getStorageSync(storageKey);
     if (stored) {

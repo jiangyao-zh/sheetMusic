@@ -4,6 +4,7 @@
   "private": true,
   "description": "UniApp Android TV sheet music viewer (offline)",
   "scripts": {
+    "generate:layouts": "node scripts/engrave-scores.js",
     "config:generate": "node scripts/generate-config.js",
     "generate:sheets": "node tools/generate-sheets.mjs --input sheet-source --mode copy",
     "generate:sheets:direct": "node tools/generate-sheets.mjs --input sheet-source --mode direct",
@@ -11,5 +12,8 @@
     "control:server": "node tools/control-server.mjs",
     "assets:check": "bash scripts/ensure-static-assets.sh",
     "sync:www": "bash scripts/sync-www.sh"
+  },
+  "devDependencies": {
+    "playwright-core": "1.51.1"
   }
 }

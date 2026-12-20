@@ -26,6 +26,7 @@ export default {
     }
     disableAndroidTvFocusHighlight();
     blockAndroidTvDescendantFocus();
+    uni.$emit('tv:foreground');
     // #endif
   },
   onHide() {}

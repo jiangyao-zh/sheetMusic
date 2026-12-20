@@ -151,6 +151,37 @@ function keyChange(line, current, following) {
     }
 }
 
+function singleTremolo(note) {
+    return note.querySelector('tremolo[type="single"]')?.textContent.trim() === "1"
+        && note.querySelector("type")?.textContent === "eighth" && note.querySelector("beam");
+}
+
+// VexFlow places beamed stems directly under the measure, outside the note group.
+function drawTremolos(measure, entries, glyphs) {
+    if (!entries.some(entry => entry.tremolo === 1)) return;
+    const stems = [...measure.querySelectorAll(".vf-stem path")].map(path => ({
+        base: path.getPointAtLength(0),
+        tip: path.getPointAtLength(path.getTotalLength()),
+    }));
+    for (const [i, entry] of entries.entries()) {
+        const beam = singleTremolo(entry.notations[0]);
+        if (!beam) continue;
+        const head = glyphs[i].glyph.querySelector(".vf-notehead").getBBox();
+        const stem = stems.find(({ base }) => base.x >= head.x - 1 && base.x <= head.x + head.width + 1);
+        if (!stem) continue;
+        const { base, tip } = stem;
+        const neighbor = stems[stems.indexOf(stem) + (beam.textContent === "end" ? -1 : 1)];
+        const slope = neighbor && neighbor.tip.x !== tip.x
+            ? (neighbor.tip.y - tip.y) / (neighbor.tip.x - tip.x) : 0;
+        const rise = slope > 0.03 ? 3 : -3;
+        const y = tip.y + Math.sign(base.y - tip.y) * 16;
+        measure.append(element("path", {
+            class: "single-tremolo", fill: "#000", stroke: "none",
+            d: `M${tip.x - 9} ${y - rise / 2 - 2.25} l18 ${rise} v4.5 l-18 ${-rise} Z`,
+        }));
+    }
+}
+
 function markEntries(line, row, score) {
     const firstLine = line.querySelector(".vf-measure > path").getBBox();
     const staffTop = firstLine.y;
@@ -179,17 +210,22 @@ function markEntries(line, row, score) {
         // VexFlow nests grace notes inside the following principal note. Read
         // by notehead x, not DOM creation order, to keep them independently playable.
         const glyphs = [...measure.querySelectorAll(".vf-stavenote")].map(glyph => {
-            const head = glyph.querySelector(":scope > .vf-note > .vf-notehead");
-            const box = (head || glyph).getBBox();
-            return { glyph, x: box.x + box.width / 2 };
+            const heads = glyph.querySelectorAll(":scope > .vf-note > .vf-notehead");
+            const box = (heads[0] || glyph).getBBox();
+            const x = box.x + box.width / 2;
+            if (heads.length < 2) return { glyph, x, center: x };
+            const boxes = [...heads].map(head => head.getBBox());
+            const center = (Math.min(...boxes.map(b => b.x)) + Math.max(...boxes.map(b => b.x + b.width))) / 2;
+            return { glyph, x, center };
         }).sort((a, b) => a.x - b.x);
         if (glyphs.length !== bar.entries.length) throw new Error(`第 ${bar.number} 小节音符和谱面无法对应`);
+        drawTremolos(measure, bar.entries, glyphs);
         const printed = new Map();
         for (const [i, entry] of bar.entries.entries()) {
             const { glyph, x } = glyphs[i];
             preserveAccidentals(entry, glyph, printed);
             placeFingering(line, entry, glyph, x, staffBottom);
-            targets.push({ entry, glyph, x });
+            targets.push({ entry, ...glyphs[i] });
         }
     }
     const lastBar = row.bars[row.bars.length - 1];
@@ -237,9 +273,9 @@ function createRow(line, row, score, select) {
         const left = i ? (targets[i - 1].x + x) / 2 : x - 13;
         const right = i < targets.length - 1 ? (x + targets[i + 1].x) / 2 : x + 13;
         const hit = element("rect", { class: "hit", x: left, width: right - left, y, height });
-        hit.addEventListener("click", () => select(entry));
+        if (select) hit.addEventListener("click", () => select(entry));
         line.append(hit);
-        entry.display = { glyph, cursor, x, container };
+        entry.display = { glyph, cursor, x, container, hit, center: target.center ?? x };
     }
     return container;
 }
@@ -253,6 +289,9 @@ export async function engrave(score, container, select) {
         // Keep the complete document intact while engraving so ties, tuplets and
         // key changes are laid out correctly across line and page breaks.
         const xml = score.doc.cloneNode(true);
+        for (const mark of xml.querySelectorAll('tremolo[type="single"]')) {
+            if (singleTremolo(mark.closest("note"))) mark.remove();
+        }
         xml.querySelectorAll('fingering[placement="below"]').forEach(el => el.remove());
         for (const item of xml.querySelectorAll("direction")) {
             if (["Ⅱ", "G弦"].includes(item.querySelector("words")?.textContent)) item.remove();

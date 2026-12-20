@@ -163,7 +163,7 @@ function mergePageMetronome(local, remote) {
   return next;
 }
 
-function mergeAccompaniments(localAccs, remoteAccs) {
+export function mergeAccompaniments(localAccs, remoteAccs) {
   if (!Array.isArray(remoteAccs)) return localAccs || [];
   const localById = {};
   (localAccs || []).forEach((acc) => {
@@ -188,11 +188,12 @@ function preferLocalSrc(cached, remoteSrc) {
   return src || remoteSrc;
 }
 
-export async function refreshMetronomeSettings(localSheets = []) {
+export async function refreshMetronomeSettings(localSheets = [], onCatalog) {
   if (!Array.isArray(localSheets)) return [];
   try {
     const remoteWorks = await fetchWorkList();
     if (!remoteWorks.length) return localSheets;
+    if (onCatalog) onCatalog(remoteWorks);
     const isWorkList = localSheets.some((item) => item && Array.isArray(item.pages));
     if (!isWorkList) {
       const remotePageById = {};

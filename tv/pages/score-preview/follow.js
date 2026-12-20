@@ -1,8 +1,11 @@
 import { loadScore } from '@/src/utils/scoreCache';
 import { recordingCalibration } from '@/src/data/scoreRecordings';
-import { eventAt, interpolate, recordingMap, screenAt, tempoMap } from '@/src/utils/scoreTiming';
+import {
+  eventAt, interpolate, practicePulse, practiceTempoMap, recordingMap,
+  restGroupWindow, restProgress, screenAt, tempoMap,
+} from '@/src/utils/scoreTiming';
 
-function now() {
+export function now() {
   return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
 }
 
@@ -26,6 +29,8 @@ export default {
       followStatus: 'idle',
       preparing: false,
       trackSeconds: 0,
+      followVisual: null,
+      waitProgress: '',
       trackDuration: 0,
     };
   },
@@ -69,7 +74,7 @@ export default {
     },
     positionLabel() {
       if (!this.entry) return '正在排版…';
-      if (this.preparing) return '伴奏预备';
+      if (this.waitProgress) return this.waitProgress;
       const { bar, rest, pass } = this.entry;
       const repeat = pass > 1 ? ` · 第 ${pass} 遍` : '';
       return `第 ${bar} / ${this.barCount} 小节${repeat}${rest ? ' · 休止' : ''}`;
@@ -80,12 +85,13 @@ export default {
       const request = this.scoreRequest = (this.scoreRequest || 0) + 1;
       this.digital = false;
       this.digitalScore = null;
+      this.resetVisual();
       this.scoreError = '';
       this.events = [];
       this.position = 0;
       this.followStatus = 'idle';
       this.selecting = false;
-      this.followMode = 'click';
+      this.followMode = this.currentAccompaniment ? 'audio' : 'click';
       this.trackSeconds = 0;
       this.trackDuration = 0;
       const work = this.currentWork;
@@ -95,7 +101,7 @@ export default {
         const score = await loadScore(work.id, work.pages);
         if (request !== this.scoreRequest) return;
         if (score) {
-          this.digitalScore = Object.freeze(score);
+          this.digitalScore = Object.freeze({ ...score, initialPage: this.pageIndex - work.first });
           if (this.preferDigital) this.setDigital(true);
         }
       } catch (error) {
@@ -119,26 +125,28 @@ export default {
         // A quick check of the photo should not move the selected starting note.
         if (this.entry.page !== this.pageIndex - this.currentWork.first) this.resetPosition();
         else this.beatPosition = this.entry.start;
-        this.tempoPoints = tempoMap(this.events, this.currentWork.pages);
+        this.updateTempoMaps();
       }
       try { uni.setStorageSync('tv_prefer_digital', value ? '1' : '0'); } catch (e) { /* 仅本次生效 */ }
     },
-    onScoreReady({ id, events, bars }) {
-      if (!this.digital || !this.digitalScore || id !== this.digitalScore.id) return;
-      if (!events || !events.length) return this.onScoreFailure({ id, message: '没有可跟随的音符' });
+    onScoreReady({ id, version, events, bars }) {
+      if (!this.digitalScore || id !== this.digitalScore.id || version !== this.digitalScore.version) return;
+      if (!events || !events.length) return this.onScoreFailure({ id, version, message: '没有可跟随的音符' });
       this.events = Object.freeze(events);
       this.barCount = bars;
-      this.tempoPoints = tempoMap(this.events, this.currentWork.pages);
+      this.updateTempoMaps();
       this.resetPosition();
     },
-    onScoreFailure({ id, message }) {
-      if (!this.digital || !this.digitalScore || this.digitalScore.id !== id) return;
-      this.stopFollow();
+    onScoreFailure({ id, version, message }) {
+      if (!this.digitalScore || id !== this.digitalScore.id || version !== this.digitalScore.version) return;
+      if (this.digital) {
+        this.stopFollow();
+        uni.showToast({ title: '电子谱加载失败，已显示原版', icon: 'none' });
+      }
       this.scoreError = message || '电子谱加载失败';
       this.digital = false;
       this.digitalScore = null;
       this.events = [];
-      uni.showToast({ title: '电子谱加载失败，已显示原版', icon: 'none' });
     },
     resetPosition() {
       if (!this.events.length) return;
@@ -148,12 +156,15 @@ export default {
       this.beatPosition = this.entry.start;
       this.followStatus = 'idle';
       this.preparing = false;
+      this.resetVisual();
     },
     setFollowMode(mode) {
       if (!this.digital || this.followMode === mode || (mode === 'audio' && !this.currentAccompaniment)) return;
       this.pauseFollow();
       this.stopAccompaniment();
       this.followMode = mode;
+      if (this.entry) this.updateTempoMaps();
+      this.resetVisual();
       this.preparing = false;
       this.audioResume = false;
     },
@@ -177,10 +188,19 @@ export default {
       this.selecting = false;
       this.followStatus = 'idle';
       this.currentBeat = 0;
+      this.resetVisual();
     },
     pauseFollow() {
       if (!this.following) return;
       this.followStatus = 'paused';
+      const sample = this.followVisual;
+      if (sample?.map) {
+        const time = this.usingTrack ? Number(this.audioCtx?.currentTime) : (now() - this.anchorTime) / 1000;
+        const elapsed = Number.isFinite(time) && !this.seekingTrack ? time : sample.time;
+        this.beatPosition = interpolate(sample.map, elapsed, true);
+        this.showEvent(eventAt(this.events, this.beatPosition));
+        this.publishVisual(sample.map, elapsed, false, sample.waiting, true);
+      }
       this.clearFollowClock();
       if (this.usingTrack) {
         this.audioResume = this.audioStatus === 'playing';
@@ -192,6 +212,7 @@ export default {
     finishFollow() {
       this.clearFollowClock();
       this.followStatus = 'ended';
+      this.resetVisual();
       this.audioResume = false;
       this.preparing = false;
       this.currentBeat = 0;
@@ -220,10 +241,12 @@ export default {
       this.pauseFollow();
       this.audioResume = false;
       this.preparing = false;
+      if (!this.usingTrack) index = restGroupWindow(this.events, index)?.first ?? index;
       this.showEvent(index);
       this.beatPosition = this.entry.start;
       this.followStatus = 'idle';
       this.currentBeat = 0;
+      this.resetVisual();
       if (play) this.toggleFollow();
     },
     selectNote(index) {
@@ -232,7 +255,10 @@ export default {
     shiftSelection(key) {
       if (!this.entry) return;
       if (key === 'left' || key === 'right') {
-        this.selectEvent(this.position + (key === 'left' ? -1 : 1));
+        const group = !this.usingTrack && restGroupWindow(this.events, this.position);
+        const start = group ? group.first : this.position;
+        const end = group ? group.last : this.position;
+        this.selectEvent(key === 'left' ? start - 1 : end + 1);
         return;
       }
       const step = key === 'up' ? -1 : 1;
@@ -254,46 +280,78 @@ export default {
       if (index >= 0) this.selectEvent(index, this.following);
       return true;
     },
+    resetVisual() {
+      this.visualEpoch = (this.visualEpoch || 0) + 1;
+      this.followVisual = { active: false, index: this.position, epoch: this.visualEpoch };
+      this.waitProgress = '';
+    },
+    publishVisual(map, time, active, waiting = false, force = false) {
+      const stamp = now();
+      const last = this.followVisual;
+      if (!force && last?.active === active && last.index === this.position && stamp - this.visualSentAt < 55) return;
+      if (active && last?.active && (time < last.time - 0.1 || time - last.time > 0.5)) {
+        this.visualEpoch = (this.visualEpoch || 0) + 1;
+      }
+      this.visualSentAt = stamp;
+      this.followVisual = { map, time, active, waiting, track: this.usingTrack, index: this.position, epoch: this.visualEpoch || 0 };
+      if (waiting) {
+        this.waitProgress = '伴奏预备 · ' + Math.ceil(map[0][1] - time) + ' 秒';
+      } else if (this.usingTrack && this.entry?.rest) {
+        const group = restGroupWindow(this.events, this.position);
+        const remaining = Math.max(0, interpolate(map, group?.end ?? this.entry.end) - time);
+        const label = group ? '休止 ' + this.entry.restGroup[1] + ' 小节' : '休止';
+        this.waitProgress = label + ' · 伴奏剩余 ' + remaining.toFixed(1) + ' 秒';
+      } else if (this.entry?.restGroup) {
+        this.waitProgress = '休止 · 第 ' + this.currentBeat + '/' + this.beatsPerBar + ' 拍';
+      } else {
+        const rest = this.entry && restProgress(this.entry, this.beatPosition, this.beatDenominator);
+        this.waitProgress = rest ? '休止 · 第 ' + rest.beat + '/' + rest.beats + ' 拍' : '';
+      }
+    },
     startClicks() {
       if (!this.audioMode) this.initAudio();
       this.enabled = true;
       this.followStatus = 'playing';
-      const beat = (this.beatPosition - this.pageStartBeat()) * this.beatDenominator / 4;
+      const { segment, beat } = practicePulse(this.practicePoints, this.beatPosition, this.bpm);
       // Starting on a subdivision should not sound an extra downbeat there.
-      this.lastPulsePage = this.entry.page;
+      this.lastPulseSegment = segment;
       this.lastPulse = Math.ceil(beat - 1e-7) - 1;
       this.currentBeat = Math.floor(beat + 1e-7) % this.beatsPerBar + 1;
-      this.anchorTime = now() - interpolate(this.tempoPoints, this.beatPosition) * 1000;
+      this.anchorTime = now() - interpolate(this.practicePoints, this.beatPosition) * 1000;
       this.tickClicks();
       if (this.following) this.followTimer = setInterval(this.tickClicks, 18);
     },
     tickClicks() {
       if (!this.digital || !this.enabled || !this.following) return;
       const elapsed = (now() - this.anchorTime) / 1000;
-      const end = this.tempoPoints[this.tempoPoints.length - 1][1];
+      const end = this.practicePoints[this.practicePoints.length - 1][1];
       if (elapsed >= end) return this.finishFollow();
-      this.beatPosition = interpolate(this.tempoPoints, elapsed, true);
+      this.beatPosition = interpolate(this.practicePoints, elapsed, true);
       const index = eventAt(this.events, this.beatPosition);
       if (index !== this.position) this.showEvent(index);
-      const beat = Math.floor((this.beatPosition - this.pageStartBeat()) * this.beatDenominator / 4 + 1e-7);
-      if (beat !== this.lastPulse || this.lastPulsePage !== this.entry.page) {
+      const pulse = practicePulse(this.practicePoints, this.beatPosition, this.bpm);
+      const beat = Math.floor(pulse.beat + 1e-7);
+      const newBeat = beat !== this.lastPulse || this.lastPulseSegment !== pulse.segment;
+      if (newBeat) {
         this.lastPulse = beat;
-        this.lastPulsePage = this.entry.page;
+        this.lastPulseSegment = pulse.segment;
         this.currentBeat = beat % this.beatsPerBar + 1;
         this.playClick();
       }
+      this.publishVisual(this.practicePoints, elapsed, true, false, newBeat);
     },
-    pageStartBeat() {
-      for (let i = this.tempoPoints.length - 1; i >= 0; i--) {
-        if (this.tempoPoints[i][0] <= this.entry.start) return this.tempoPoints[i][0];
-      }
-      return 0;
+    updateTempoMaps() {
+      const pages = this.currentWork.pages;
+      this.tempoPoints = tempoMap(this.events, pages);
+      this.practicePoints = practiceTempoMap(this.events, pages);
     },
     retimeFollow() {
       if (!this.digital || !this.entry || this.usingTrack) return;
-      this.tempoPoints = tempoMap(this.events, this.currentWork.pages);
+      this.updateTempoMaps();
       if (this.following) {
-        this.anchorTime = now() - interpolate(this.tempoPoints, this.beatPosition) * 1000;
+        this.anchorTime = now() - interpolate(this.practicePoints, this.beatPosition) * 1000;
+        this.resetVisual();
+        this.tickClicks();
       }
     },
     startTrack() {
@@ -318,7 +376,12 @@ export default {
       }
       if (this.audioStatus !== 'playing') return;
       const duration = Number(this.audioCtx.duration);
-      const map = recordingMap(this.tempoPoints, this.calibration, duration);
+      const calibration = this.calibration;
+      const cached = this.trackMap;
+      if (!cached || cached.duration !== duration || cached.tempo !== this.tempoPoints || cached.calibration !== calibration) {
+        this.trackMap = { duration, tempo: this.tempoPoints, calibration, map: recordingMap(this.tempoPoints, calibration, duration) };
+      }
+      const map = this.trackMap.map;
       if (!map) return;
       if (this.seekingTrack) {
         if (Math.abs(this.audioCtx.currentTime - this.seekTarget) > 0.25 && now() - this.seekStarted < 1500) return;
@@ -345,6 +408,7 @@ export default {
       this.beatPosition = interpolate(map, seconds, true);
       const index = eventAt(this.events, this.beatPosition);
       if (index !== this.position) this.showEvent(index);
+      this.publishVisual(map, seconds, true, this.preparing);
     },
   },
 };

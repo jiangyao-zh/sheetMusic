@@ -858,7 +858,6 @@
 
         let sheets = [];
         let works = [];
-        let scores = new Set();
         let library = [];
         let isLoading = false;
         let isUploading = false;
@@ -992,10 +991,9 @@
 
         async function loadSheets() {
             setLoading(true);
-            const [sheetRes, workRes, scoreRes] = await Promise.all([
+            const [sheetRes, workRes] = await Promise.all([
                 apiFetch('/api/sheets'),
-                apiFetch('/api/works'),
-                apiFetch('/api/scores').catch(() => null)
+                apiFetch('/api/works')
             ]);
             setLoading(false);
 
@@ -1004,7 +1002,6 @@
             if (sheetRes.code === 200) {
                 sheets = sheetRes.data || [];
                 works = (workRes && workRes.code === 200 && workRes.data) || [];
-                scores = new Set(scoreRes?.code === 200 ? scoreRes.data : []);
                 rebuildLibrary();
                 updateCountText();
                 renderGrid();
@@ -1115,19 +1112,13 @@
                 if (item.kind === 'sheet') actions.append(delBtn);
                 cardBody.append(actions);
                 const key = `${item.kind}-${item.id}`;
-                card.append(cardHead);
-                if (scores.has(key)) {
-                    const preview = document.createElement('a');
-                    preview.className = 'score-link';
-                    preview.href = `/web/score/?id=${encodeURIComponent(key)}`;
-                    preview.draggable = false;
-                    preview.setAttribute('aria-label', `${item.title} · 电子谱试听`);
-                    preview.append(thumbWrap, '电子谱试听');
-                    card.append(preview);
-                } else {
-                    card.append(thumbWrap);
-                }
-                card.append(cardBody);
+                const preview = document.createElement('a');
+                preview.className = 'score-link';
+                preview.href = `/web/score/?id=${encodeURIComponent(key)}`;
+                preview.draggable = false;
+                preview.setAttribute('aria-label', `${item.title} · 电子谱试听`);
+                preview.textContent = '电子谱试听';
+                card.append(cardHead, thumbWrap, preview, cardBody);
 
                 card.addEventListener('dragstart', handleDragStart);
                 card.addEventListener('dragend', handleDragEnd);
