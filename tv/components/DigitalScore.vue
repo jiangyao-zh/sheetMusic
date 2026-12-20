@@ -181,6 +181,10 @@ export default {
 
 <style scoped>
 .tv-score {
+  --follow-line: #eef2e7;
+  --follow-band: #d4e2cc;
+  --follow-accent: #466d4a;
+  --follow-note: #305938;
   flex: 1;
   width: 100%;
   height: 100%;
@@ -210,7 +214,7 @@ export default {
   max-height: 34%;
 }
 .tv-score ::v-deep .system.tv-line-visible { display: flex; }
-.tv-score ::v-deep .system.tv-current-line { background: #fff2d4; }
+.tv-score ::v-deep .system.tv-current-line { background: var(--follow-line); }
 .tv-score ::v-deep .engraving { display: block; width: 100%; height: auto; max-height: 100%; }
 .tv-score ::v-deep .annotation { font-family: "Times New Roman", "Songti SC", serif; fill: #111; }
 .tv-score ::v-deep .hit { cursor: pointer; fill: transparent; }
@@ -219,12 +223,12 @@ export default {
 }
 .tv-score ::v-deep .tv-marker, .tv-score ::v-deep .tv-band { visibility: hidden; pointer-events: none; }
 .tv-score ::v-deep .tv-current-line .tv-marker, .tv-score ::v-deep .tv-current-line .tv-band { visibility: visible; }
-.tv-score ::v-deep .tv-band { fill: #ffbc23; fill-opacity: 0.6; }
-.tv-score ::v-deep .tv-pointer { fill: #b5320b; stroke: #fff; stroke-width: 1.5; }
-.tv-score ::v-deep .tv-ring { stroke: #d8360a; stroke-width: 3; }
+.tv-score ::v-deep .tv-band { fill: var(--follow-band); }
+.tv-score ::v-deep .tv-pointer { fill: var(--follow-accent); stroke: #fffdf8; stroke-width: 1.5; }
+.tv-score ::v-deep .tv-ring { stroke: var(--follow-accent); stroke-width: 3; }
 .tv-score ::v-deep .tv-note-now > .vf-note > .vf-notehead path, .tv-score ::v-deep path.tv-note-now {
-  fill: #bd1b06;
-  stroke: #bd1b06;
+  fill: var(--follow-note);
+  stroke: var(--follow-note);
   stroke-width: 1.7;
 }
 </style>
