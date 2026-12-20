@@ -35,6 +35,26 @@ const CN_DAY = [
   '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
   '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十'
 ];
+const DIGITS = '一二三四五六七八九';
+const WEEKDAYS = '日一二三四五六';
+const SOLAR_TERMS = [
+  '立春', '雨水', '惊蛰', '春分', '清明', '谷雨',
+  '立夏', '小满', '芒种', '夏至', '小暑', '大暑',
+  '立秋', '处暑', '白露', '秋分', '寒露', '霜降',
+  '立冬', '小雪', '大雪', '冬至', '小寒', '大寒'
+];
+
+function chineseNumber(value) {
+  const tens = Math.floor(value / 10);
+  const units = value % 10;
+  const prefix = tens > 1 ? DIGITS[tens - 1] + '十' : tens === 1 ? '十' : '';
+  return prefix + (units ? DIGITS[units - 1] : '');
+}
+
+export function formatChineseDate(input) {
+  const date = new Date(input);
+  return `${chineseNumber(date.getMonth() + 1)}月${chineseNumber(date.getDate())}日 星期${WEEKDAYS[date.getDay()]}`;
+}
 
 function lunarYearDays(y) {
   let sum = 348;
@@ -214,34 +234,21 @@ function getInternationalHoliday(date) {
 
 /**
  * @param {Date|number} input
- * @returns {{ lunarText: string, holidayText: string, holidaySource: 'domestic'|'international'|'' }}
+ * @returns {{ lunarText: string, lunarFull: string, shichenText: string, holidayText: string, holidaySource: 'domestic'|'international'|'solar-term'|'' }}
  */
 export function getCalendarExtra(input) {
   const date = input instanceof Date ? input : new Date(input);
   const lunar = solarToLunar(date);
   const domestic = getDomesticHoliday(date, lunar);
-  if (domestic.length) {
-    return {
-      lunarText: lunar.shortText || lunar.text,
-      lunarFull: lunar.text,
-      holidayText: domestic.join(' · '),
-      holidaySource: 'domestic'
-    };
-  }
-  const intl = getInternationalHoliday(date);
-  if (intl.length) {
-    return {
-      lunarText: lunar.shortText || lunar.text,
-      lunarFull: lunar.text,
-      holidayText: intl.join(' · '),
-      holidaySource: 'international'
-    };
-  }
+  const holidays = domestic.length ? domestic : getInternationalHoliday(date);
+  const term = getSolarTermOnDate(date);
   return {
     lunarText: lunar.shortText || lunar.text,
     lunarFull: lunar.text,
-    holidayText: '',
-    holidaySource: ''
+    // 子时 starts at 23:00, and the remaining branches start on odd hours.
+    shichenText: ZHI[Math.floor((date.getHours() + 1) / 2) % ZHI.length] + '时',
+    holidayText: term ? [...holidays, term].join(' · ') : holidays.join(' · '),
+    holidaySource: domestic.length ? 'domestic' : holidays.length ? 'international' : term ? 'solar-term' : ''
   };
 }
 
@@ -266,4 +273,13 @@ export function solarTermImageIndex(input) {
   const date = input instanceof Date ? input : new Date(input);
   const lon = solarLongitude(date);
   return Math.floor((((lon - 315) % 360) + 360) % 360 / 15) + 1;
+}
+
+function getSolarTermOnDate(date) {
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  // Show the term for the whole civil day on which the boundary is crossed.
+  const before = solarTermImageIndex(start.getTime() - 1);
+  const end = solarTermImageIndex(next.getTime() - 1);
+  return before === end ? '' : SOLAR_TERMS[end - 1] || '';
 }

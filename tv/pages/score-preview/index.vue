@@ -29,25 +29,26 @@
     </view>
 
     <view class="right-section">
-      <view v-if="!digital" class="sidebar-fest-mini">
-        <text class="mini-lunar">农历 {{ lunarText }}</text>
-        <text v-if="holidayText" class="mini-holiday">{{ holidayText }}</text>
-        <text v-else class="mini-holiday muted">今日无节</text>
-      </view>
-
-      <view v-if="!digital" class="sidebar-panel time-info-block">
-        <view class="time-main">
-          <text class="section-label">TIME</text>
-          <text class="current-time">{{ currentTimeShort }}</text>
-          <text class="current-date-cn">{{ chineseDateText }}</text>
+      <view class="sidebar-calendar">
+        <view class="sidebar-fest-mini">
+          <text class="mini-lunar">农历 {{ lunarText }} · {{ calendarExtra.shichenText }}</text>
+          <text v-if="holidayText" class="mini-holiday">{{ holidayText }}</text>
+          <text v-else class="mini-holiday muted">今日无节</text>
         </view>
-        <image class="season-mark" :src="seasonImage" mode="aspectFit" />
+        <view class="time-info-block">
+          <view class="time-main">
+            <text class="section-label">TIME</text>
+            <text class="current-time">{{ currentTimeShort }}</text>
+            <text class="current-date-cn">{{ chineseDateText }}</text>
+          </view>
+          <image class="season-mark" :src="seasonImage" mode="aspectFit" />
+        </view>
       </view>
 
       <view class="sidebar-panel info-block edition-block">
         <view v-if="digitalScore" class="edition-tabs">
-          <view :class="{ chosen: !digital }" @click="setDigital(false)">原版图片</view>
-          <view :class="{ chosen: digital }" @click="setDigital(true)">电子谱</view>
+          <view class="edition-tab" :class="{ chosen: !digital }" @click="setDigital(false)"><text>原版图片</text></view>
+          <view class="edition-tab" :class="{ chosen: digital }" @click="setDigital(true)"><text>电子谱</text></view>
         </view>
         <text v-else-if="scoreError" class="retry-score" @click="prepareScore">电子谱加载失败 · 重试</text>
         <text v-else class="section-label">{{ scoreLoading ? '正在读取电子谱' : 'SHEET' }}</text>
@@ -136,7 +137,7 @@ import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { flattenCatalog, getMergedSheetList, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
-import { getCalendarExtra, solarTermImageIndex } from '@/src/utils/calendarCn';
+import { formatChineseDate, getCalendarExtra, solarTermImageIndex } from '@/src/utils/calendarCn';
 import { blockAndroidTvDescendantFocus, disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
 import { readTvViewport } from '@/src/utils/tvViewport';
 import MetronomePanel from '@/components/MetronomePanel.vue';
@@ -278,13 +279,7 @@ export default {
       return `${h}:${m}:${s}`;
     },
     chineseDateText() {
-      const date = new Date(this.now);
-      const months = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
-      const days = ['日', '一', '二', '三', '四', '五', '六'];
-      const month = months[date.getMonth()];
-      const day = date.getDate();
-      const weekday = days[date.getDay()];
-      return `${month}月${day}日 星期${weekday}`;
+      return formatChineseDate(this.now);
     },
     currentAccompaniment() {
       return this.accompaniments[this.accompanimentIndex] || null;
@@ -1127,6 +1122,7 @@ export default {
   --sn-bg-elevated: #1a1f27;
   --sn-teal: #2f6f6a;
   --sn-gold: #c9a227;
+  --score-paper: #f7f0d2;
   --sn-ink: #f2f4f2;
   --sn-muted: #8b949e;
   --sn-line: rgba(232, 235, 232, 0.12);
@@ -1199,13 +1195,18 @@ export default {
   box-shadow: none !important;
   -webkit-tap-highlight-color: transparent;
 }
+.sidebar-calendar {
+  flex: none;
+  border-bottom: 1px solid var(--sn-line);
+  padding-bottom: 1.35vh;
+}
 .sidebar-fest-mini {
   display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: nowrap;
-  margin-bottom: 22px;
+  flex-wrap: wrap;
+  margin-bottom: .8vh;
   text-align: right;
   flex-shrink: 0;
 }
@@ -1219,6 +1220,8 @@ export default {
 }
 .mini-holiday {
   margin-left: 10px;
+  max-width: 100%;
+  white-space: normal;
 }
 .mini-holiday.muted {
   color: var(--sn-muted);
@@ -1309,7 +1312,6 @@ export default {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding-top: 10px;
 }
 .time-main {
   flex: 1;
@@ -1556,16 +1558,23 @@ export default {
   padding: .4vh;
   background: #252c35;
 }
-.edition-tabs > view {
-  flex: 1;
+.edition-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 4.6vh;
   text-align: center;
-  line-height: 4.4vh;
-  font-size: 1.84vh;
-  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.25;
+  font-size: clamp(16px, 2.2vh, 34px);
+  font-weight: 700;
+  font-family: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", sans-serif;
   border-radius: .68vh;
-  color: #b8c4cf;
+  color: #f3f5f7;
 }
-.edition-tabs .chosen { color: #17201e; background: #efba57; }
+.edition-tabs .chosen { color: #17201e; background: #f4c46a; }
 .page .right-section .help, .retry-score, .track-change {
   cursor: pointer;
   color: #c2cbd4;
@@ -1575,7 +1584,8 @@ export default {
 .right-section .help { text-align: center; padding-top: 1.35vh; flex: none; }
 .retry-score, .track-change { display: block; color: #8bd3c3; margin-block: 1vh; }
 .is-digital .sidebar-panel { padding: 2.1vh 0; margin: 0; }
-.is-digital .sidebar-panel:first-child { padding-top: 0; }
+.is-digital .sound-choice { padding-block: 1.2vh; }
+.is-digital .metro-block, .is-digital .track-block { padding-top: 1.2vh; }
 .is-digital .sheet-title {
   font-size: 2.55vh;
   line-height: 1.35;
@@ -1595,6 +1605,7 @@ export default {
 .is-digital .page-info { margin-top: 1.1vh; color: #b7c4d1; }
 .position-label { display: block; font-size: 2.02vh; margin-top: .8vh; font-weight: 650; color: #ffca69; }
 .is-digital .sound-choice .section-label { margin-bottom: 1vh; }
+.is-digital .sound-option { min-height: 3.4vh; }
 .sound-option { min-height: 4.4vh; font-size: 2.12vh; color: #b6c2ca; }
 .sound-option.selected { color: #f7f9f8; font-weight: 650; }
 .radio { width: 1.5vh; height: 1.5vh; border: 2px solid #7a8992; border-radius: 50%; margin-right: 1.35vh; }
@@ -1628,7 +1639,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #fffdf8;
+  background: var(--score-paper);
   color: #373f47;
   border-radius: 1vh;
   font-size: 2.2vh;
@@ -1647,7 +1658,6 @@ export default {
 @media screen and (max-height: 760px) {
   .season-mark { width: 62px; height: 62px; }
   .sidebar-panel { padding: 18px 0 16px; margin-bottom: 8px; }
-  .sidebar-fest-mini { margin-bottom: 14px; }
   .metro-bpm-row { margin: 12px 0 10px; }
   .beat-display { margin-top: 6px; margin-bottom: 16px; }
   .beat-dots { padding: 14px 0 16px; }
@@ -1667,7 +1677,7 @@ export default {
   .section-label { margin-bottom: 1vh; }
   .season-mark { width: 8.6vh; height: 8.6vh; margin-left: .6vh; }
   .current-time { font-size: 3.45vh; }
-  .current-date-cn { margin-top: 1vh; font-size: 1.83vh; white-space: nowrap; }
+  .current-date-cn { margin-top: 1vh; font-size: 1.83vh; }
   .sheet-title { font-size: 2.35vh; }
   .page-info, .acc-status { margin-top: .6vh; }
   .metro-icon, .sig-label { display: none; }
@@ -1696,10 +1706,15 @@ export default {
     padding: 10px 4px 0;
   }
   .page .right-section .sidebar-panel { padding: 0; margin: 0; border: 0; }
-  .sidebar-fest-mini, .time-info-block, .section-label, .sig-label, .metro-icon, .key-name { display: none; }
-  .edition-block { grid-column: 1; grid-row: 1 / 3; }
+  .section-label, .sig-label, .metro-icon, .key-name { display: none; }
+  .sidebar-calendar { grid-column: 1 / -1; grid-row: 1; }
+  .sidebar-fest-mini { justify-content: space-between; text-align: left; }
+  .season-mark { width: 44px; height: 44px; }
+  .current-time { font-size: 20px; }
+  .current-date-cn { margin-top: 4px; font-size: 13px; }
+  .edition-block { grid-column: 1; grid-row: 2 / 4; }
   .edition-tabs { margin-bottom: 8px; }
-  .edition-tabs > view { font-size: clamp(11px, 2vw, 17px); line-height: 30px; }
+  .edition-tab { font-size: clamp(12px, 2vw, 17px); min-height: 30px; }
   .page .sheet-title { font-size: clamp(14px, 2.5vw, 20px); }
   .page .page-info, .position-label, .page .acc-status, .page .track-change, .page .right-section .help {
     font-size: clamp(11px, 2.1vw, 16px);

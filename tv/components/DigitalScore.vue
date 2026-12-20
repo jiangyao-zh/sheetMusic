@@ -52,21 +52,31 @@ function svgNode(name, attrs) {
 }
 
 // The band is behind the stave, so it leaves ledger lines and accidentals readable.
-// The pointer and the halo follow the actual noteheads, including double stops.
+// The pointer follows the actual noteheads, including double stops.
 function addMarker(row) {
   const svg = row.querySelector('.engraving');
   const box = svg.viewBox.baseVal;
   const line = svg.querySelector('.staffline');
+  svg.setAttribute('width', box.width);
+  svg.setAttribute('height', box.height);
+  svg.setAttribute('shape-rendering', 'geometricPrecision');
+  // Keep the stave and ledger lines legible when a dense row is scaled down.
+  // Read the path directly because other score pages are hidden at this point.
+  for (const path of line.querySelectorAll('.vf-measure > path[stroke-width="1"]')) {
+    const [start, end] = path.getAttribute('d').split('L');
+    if (end && start.slice(1).trim().split(/\s+/)[1] === end.trim().split(/\s+/)[1]) {
+      path.classList.add('tv-staff-rule');
+    }
+  }
   const band = svgNode('rect', {
     class: 'tv-band', width: 32, height: box.height - 16, rx: 7, y: box.y + 8,
   });
   const tip = svgNode('path', { class: 'tv-pointer', d: 'M-13 0 H13 L0 14 Z' });
-  const ring = svgNode('rect', { class: 'tv-ring', rx: 12, fill: 'none' });
   const marker = svgNode('g', { class: 'tv-marker' });
-  marker.append(tip, ring);
+  marker.append(tip);
   line.insertBefore(band, line.firstChild);
   line.append(marker);
-  return { band, marker, ring, tip, top: box.y };
+  return { band, marker, tip, top: box.y };
 }
 
 function displayNote(entry, markers) {
@@ -75,21 +85,11 @@ function displayNote(entry, markers) {
   const head = glyph.querySelector(':scope > .vf-note > .vf-notehead');
   const heads = [...glyph.querySelectorAll(':scope > .vf-note > .vf-notehead')];
   const boxes = heads.map(item => item.getBBox());
-  const top = head ? Math.min(...boxes.map(b => b.y)) : Number(entry.display.cursor.getAttribute('y')) + 20;
-  const bottom = head ? Math.max(...boxes.map(b => b.y + b.height)) : top + 20;
   const start = head ? Math.min(...boxes.map(b => b.x)) : x - 7;
   const end = head ? Math.max(...boxes.map(b => b.x + b.width)) : x + 7;
   const center = (start + end) / 2;
   marker.band.setAttribute('x', center - 16);
   marker.tip.setAttribute('transform', 'translate(' + center + ' ' + marker.top + ')');
-  marker.ring.setAttribute('x', start - 6);
-  marker.ring.setAttribute('width', end - start + 12);
-  marker.ring.setAttribute('y', top - 6);
-  marker.ring.setAttribute('height', bottom - top + 12);
-  if (marker.ring.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    marker.ring.animate([{ strokeWidth: 5.5 }, { strokeWidth: 3 }], { duration: 140 });
-  }
-  glyph.classList.add('tv-note-now');
   container.classList.add('tv-current-line');
 }
 
@@ -148,7 +148,6 @@ export default {
       if (!this.entries || !this.entries[index] || this.lastIndex === index) return;
       const previous = this.entries[this.lastIndex];
       if (previous) {
-        previous.display.glyph.classList.remove('tv-note-now');
         previous.display.container.classList.remove('tv-current-line');
       }
       this.lastIndex = index;
@@ -181,16 +180,15 @@ export default {
 
 <style scoped>
 .tv-score {
-  --follow-line: #eef2e7;
+  --follow-line: #f0e5b4;
   --follow-band: #d4e2cc;
   --follow-accent: #466d4a;
-  --follow-note: #305938;
   flex: 1;
   width: 100%;
   height: 100%;
   overflow: hidden;
   border-radius: 9px;
-  background: #fffdf8;
+  background: var(--score-paper, #f7f0d2);
   color: #141a20;
   position: relative;
 }
@@ -216,6 +214,8 @@ export default {
 .tv-score ::v-deep .system.tv-line-visible { display: flex; }
 .tv-score ::v-deep .system.tv-current-line { background: var(--follow-line); }
 .tv-score ::v-deep .engraving { display: block; width: 100%; height: auto; max-height: 100%; }
+.tv-score ::v-deep .tv-staff-rule { vector-effect: non-scaling-stroke; stroke-width: 0.85px; }
+.tv-score ::v-deep .vf-notehead path[fill="#000000"] { stroke: #000; stroke-width: 0.6; }
 .tv-score ::v-deep .annotation { font-family: "Times New Roman", "Songti SC", serif; fill: #111; }
 .tv-score ::v-deep .hit { cursor: pointer; fill: transparent; }
 @media (hover: hover) {
@@ -224,11 +224,5 @@ export default {
 .tv-score ::v-deep .tv-marker, .tv-score ::v-deep .tv-band { visibility: hidden; pointer-events: none; }
 .tv-score ::v-deep .tv-current-line .tv-marker, .tv-score ::v-deep .tv-current-line .tv-band { visibility: visible; }
 .tv-score ::v-deep .tv-band { fill: var(--follow-band); }
-.tv-score ::v-deep .tv-pointer { fill: var(--follow-accent); stroke: #fffdf8; stroke-width: 1.5; }
-.tv-score ::v-deep .tv-ring { stroke: var(--follow-accent); stroke-width: 3; }
-.tv-score ::v-deep .tv-note-now > .vf-note > .vf-notehead path, .tv-score ::v-deep path.tv-note-now {
-  fill: var(--follow-note);
-  stroke: var(--follow-note);
-  stroke-width: 1.7;
-}
+.tv-score ::v-deep .tv-pointer { fill: var(--follow-accent); stroke: var(--score-paper, #f7f0d2); stroke-width: 1.5; }
 </style>
