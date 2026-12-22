@@ -58,7 +58,7 @@ export default {
       return '播放';
     },
     followSource() {
-      return this.usingTrack ? this.accompanimentLabel : '节拍器';
+      return this.usingTrack ? this.accompanimentLabel : '节拍';
     },
     calibration() {
       return this.digitalScore && recordingCalibration(this.digitalScore.version, this.currentAccompaniment);
@@ -157,7 +157,7 @@ export default {
       this.resetVisual();
     },
     setFollowMode(mode) {
-      if (!this.digital || this.followMode === mode || (mode === 'audio' && !this.currentAccompaniment)) return;
+      if (!this.digitalScore || this.followMode === mode || (mode === 'audio' && !this.currentAccompaniment)) return;
       this.pauseFollow();
       this.stopAccompaniment();
       this.followMode = mode;

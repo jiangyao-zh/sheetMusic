@@ -557,7 +557,7 @@ export default {
 
 <style scoped>
 .tv-score {
-  --follow-line: #f4ebc8;
+  --follow-line: #f9f4dc;
   --follow-band: #d4e2cc;
   --follow-accent: #466d4a;
   flex: 1;

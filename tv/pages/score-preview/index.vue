@@ -1,5 +1,5 @@
 <template>
-  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400, 'is-digital': digital }" :style="pageBoxStyle"
+  <view class="page" :class="{ 'is-uhd': screenHeight >= 1400, 'is-digital': digital, 'has-follow': !!digitalScore }" :style="pageBoxStyle"
     :remote="remoteBinding" :change:remote="tvRemote.listen">
     <view class="bg-layer"></view>
     <view class="spot-layer"></view>
@@ -44,7 +44,7 @@
         <view class="calendar-days">
           <view class="calendar-day">
             <view class="day-illustration">
-              <view class="day-heading"><text v-for="letter in todayWeekday" :key="'today-' + letter">{{ letter }}</text></view>
+              <text class="day-heading">{{ todayWeekday }}</text>
               <image class="day-art" :src="calendarExtra.illustration || todayWeather.image" mode="aspectFit" />
             </view>
             <view class="day-meta">
@@ -55,7 +55,7 @@
           <view class="day-divider"></view>
           <view class="calendar-day">
             <view class="day-illustration">
-              <view class="day-heading"><text v-for="letter in tomorrowWeekday" :key="'tomorrow-' + letter">{{ letter }}</text></view>
+              <text class="day-heading">{{ tomorrowWeekday }}</text>
               <image class="day-art" :src="tomorrowWeather.image" mode="aspectFit" />
             </view>
             <view class="day-meta">
@@ -68,7 +68,7 @@
 
       <view class="sidebar-panel info-block edition-block">
         <view v-if="digitalScore" class="edition-tabs">
-          <view class="edition-tab" :class="{ chosen: !digital }" @click="setDigital(false)"><text>原版图片</text></view>
+          <view class="edition-tab" :class="{ chosen: !digital }" @click="setDigital(false)"><text>原版</text></view>
           <view class="edition-tab" :class="{ chosen: digital }" @click="setDigital(true)"><text>电子谱</text></view>
         </view>
         <text v-else-if="scoreError" class="retry-score" @click="prepareScore">电子谱加载失败 · 重试</text>
@@ -77,17 +77,17 @@
         <text class="page-info">{{ digital ? digitalMetaLine : displaySubtitle + ' · ' + pageMetaLine }}</text>
       </view>
 
-      <view v-if="digital" class="sidebar-panel sound-choice">
+      <view v-if="digitalScore" class="sidebar-panel sound-choice">
         <text class="section-label">FOLLOW MODE</text>
         <view class="sound-option" :class="{ selected: !usingTrack }" @click="setFollowMode('click')">
-          <view class="radio"></view><text>节拍器</text>
+          <view class="radio"></view><text>节拍</text>
         </view>
         <view v-if="currentAccompaniment" class="sound-option" :class="{ selected: usingTrack }" @click="setFollowMode('audio')">
           <view class="radio"></view><text>伴奏</text>
         </view>
       </view>
 
-      <view v-if="!digital || !usingTrack" class="sidebar-panel metro-block">
+      <view v-if="!digitalScore || !usingTrack" class="sidebar-panel metro-block">
         <view class="metro-header">
           <text class="section-label">METRONOME</text>
           <text class="metro-status" :class="{ running: enabled || countInBeat }">{{ countInBeat ? '预备中' : enabled ? '已启动' : '已停止' }}</text>
@@ -118,21 +118,20 @@
         </view>
       </view>
 
-      <view v-if="!digital || usingTrack" class="sidebar-panel info-block track-block">
+      <view v-if="digitalScore ? usingTrack : true" class="sidebar-panel info-block track-block">
         <text class="section-label">ACCOMPANIMENT</text>
         <text class="sheet-title" @click="switchAccompaniment(1)">{{ accompanimentLabel }}</text>
-        <text class="acc-status" :class="{ playing: audioStatus === 'playing' }">{{ accompanimentStatusText }}{{ digital ? trackTimeLabel : '' }}</text>
-        <text v-if="digital && estimatedTrack" class="page-info">按伴奏时长估算进度</text>
-        <text v-if="digital && accompaniments.length > 1" class="track-change" @click="switchAccompaniment(1)">切换伴奏版本</text>
+        <text class="acc-status" :class="{ playing: audioStatus === 'playing' }">{{ accompanimentStatusText }}{{ digitalScore ? trackTimeLabel : '' }}</text>
+        <text v-if="digitalScore && estimatedTrack" class="page-info">按伴奏时长估算进度</text>
       </view>
-      <view v-if="digital" class="transport">
-        <view class="play-follow" :class="{ busy: !entry }" @click="toggleFollow">
+      <view v-if="digitalScore" class="transport">
+        <view class="play-follow" :class="{ busy: !entry }" @click="startScoreFollow">
           <text>{{ selecting ? '从这里播放' : playLabel }}</text>
         </view>
       </view>
       <view class="help" @click="openPanelSafely">
         <text v-if="selecting">左右选音 · 上下换行</text>
-        <text v-else>{{ digital ? '左右翻谱 · 菜单设置' : digitalScore ? '菜单键 · 切换电子谱' : '菜单键 · 播放设置' }}</text>
+        <text v-else>{{ digital ? '左右翻谱 · 菜单设置' : digitalScore ? '左右翻页 · 菜单设置' : '菜单键 · 播放设置' }}</text>
       </view>
     </view>
 
@@ -162,10 +161,10 @@ import follow, { now as monotonicNow } from './follow';
 
 const WEEKDAY_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
-function weekdayLetters(input, offset) {
+function weekdayLabel(input, offset) {
   const date = new Date(input);
   date.setDate(date.getDate() + offset);
-  return WEEKDAY_EN[date.getDay()].split('');
+  return WEEKDAY_EN[date.getDay()];
 }
 
 const KEY_MAP = {
@@ -293,10 +292,10 @@ export default {
       return getCalendarExtra(this.now);
     },
     todayWeekday() {
-      return weekdayLetters(this.now, 0);
+      return weekdayLabel(this.now, 0);
     },
     tomorrowWeekday() {
-      return weekdayLetters(this.now, 1);
+      return weekdayLabel(this.now, 1);
     },
     digitalMetaLine() {
       const page = this.digitalPageLabel;
@@ -343,23 +342,23 @@ export default {
     settingsRows() {
       const rows = [];
       if (this.digitalScore) {
-        rows.push({ id: 'edition', label: '谱面', value: this.digital ? '电子谱' : '原版图片', adjust: true });
+        rows.push({ id: 'edition', label: '谱面', value: this.digital ? '电子谱' : '原版', adjust: true });
       } else if (this.scoreError) {
         rows.push({ id: 'retry', label: '电子谱', value: '重新加载' });
       }
-      if (this.digital) {
+      if (this.digitalScore) {
         if (this.currentAccompaniment) {
           rows.push({ id: 'sound', label: 'FOLLOW MODE', value: this.followSource, adjust: true });
         }
         rows.push({ id: 'play', label: '跟谱', value: this.playLabel });
         rows.push({ id: 'select', label: '选择起点', value: this.startChoice === 'initial' ? '回到初始' : '自定义', adjust: true });
       }
-      if (!this.digital || !this.usingTrack) {
+      if (!this.digitalScore || !this.usingTrack) {
         rows.push({ id: 'bpm', label: '速度', value: this.bpm + ' BPM', adjust: true });
         rows.push({ id: 'beats', label: '拍号分子', value: this.beatsPerBar, adjust: true });
         rows.push({ id: 'unit', label: '拍号分母', value: this.beatDenominator, adjust: true });
       }
-      if (!this.digital) {
+      if (!this.digitalScore) {
         rows.push({ id: 'metro', label: '节拍器', value: this.enabled ? '停止' : '启动' });
         if (this.currentAccompaniment) {
           rows.push({ id: 'track', label: '伴奏', value: this.accompanimentLabel, adjust: this.accompaniments.length > 1 });
@@ -1062,12 +1061,13 @@ export default {
           if (delta) return this.switchAccompaniment(delta);
           this.toggleAccompaniment();
           return;
-        case 'play': this.toggleFollow(); break;
+        case 'play': this.startScoreFollow(); break;
         case 'select':
           if (delta) {
             this.startChoice = this.startChoice === 'initial' ? 'custom' : 'initial';
             return;
           }
+          this.ensureDigitalScore();
           if (this.startChoice === 'initial') this.restartFollow();
           else this.beginSelection();
           break;
@@ -1082,14 +1082,23 @@ export default {
       this.setFollowMode('audio');
       if (this.accompanimentIndex !== next - 1) this.switchAccompaniment(next - 1 - this.accompanimentIndex);
     },
+    ensureDigitalScore() {
+      if (!this.digital && this.digitalScore) this.setDigital(true);
+    },
+    startScoreFollow() {
+      if (this.following) return this.toggleFollow();
+      this.ensureDigitalScore();
+      this.toggleFollow();
+    },
     beginSelection() {
       if (!this.entry) return;
+      this.ensureDigitalScore();
       this.pauseFollow();
       this.selecting = true;
     },
     consumeBack() {
       if (this.selecting) { this.selecting = false; return true; }
-      if (this.digital && this.following) {
+      if (this.following) {
         this.pauseFollow();
         return true;
       }
@@ -1268,7 +1277,7 @@ export default {
       else if (key === 'down') { evt.preventDefault && evt.preventDefault(); this.adjustBpm(-1); }
       else if (key === 'enter') {
         evt.preventDefault && evt.preventDefault();
-        if (this.digital) this.toggleFollow();
+        if (this.digitalScore) this.startScoreFollow();
         else this.toggleMetronome();
       }
       else if (key === 'menu') { evt.preventDefault && evt.preventDefault(); this.openPanelSafely(); }
@@ -1371,7 +1380,7 @@ export default tvRemote;
 .sidebar-calendar {
   flex: none;
   border-bottom: 1px solid var(--sn-line);
-  padding-bottom: 1.15vh;
+  padding-bottom: 1.7vh;
   font-variant-numeric: tabular-nums;
 }
 .calendar-header {
@@ -1388,7 +1397,7 @@ export default tvRemote;
 }
 .current-date-cn { font-size: 1.78vh; }
 .calendar-secondary {
-  margin-top: .7vh;
+  margin-top: 1.35vh;
   font-size: 1.66vh;
   color: #bdc8ce;
 }
@@ -1398,7 +1407,7 @@ export default tvRemote;
   text-overflow: ellipsis;
 }
 .calendar-days {
-  margin-top: 1.35vh;
+  margin-top: 2.2vh;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1418,16 +1427,14 @@ export default tvRemote;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: .7vh;
+  margin-bottom: .9vh;
 }
 .day-heading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.05;
-  font-size: .96em;
-  margin-right: .6em;
+  display: block;
+  line-height: 1.1;
+  font-size: .82em;
+  letter-spacing: .04em;
+  margin-right: .55em;
   color: #cfdae0;
 }
 .day-art {
@@ -1560,6 +1567,7 @@ export default tvRemote;
   line-height: 1.35;
   word-break: keep-all;
 }
+.edition-block .sheet-title { margin-top: .45vh; }
 .page-info {
   display: block;
   margin-top: 10px;
@@ -1754,9 +1762,9 @@ export default tvRemote;
   cursor: pointer;
 }
 .edition-tabs {
-  margin-bottom: 1.75vh;
-  border-radius: 1vh;
-  padding: .4vh;
+  margin-bottom: 2.3vh;
+  border-radius: .7vh;
+  padding: .22vh;
   background: #252c35;
 }
 .edition-tab {
@@ -1765,17 +1773,30 @@ export default tvRemote;
   justify-content: center;
   flex: 1 1 0;
   min-width: 0;
-  min-height: 4.6vh;
+  min-height: 3.05vh;
   text-align: center;
   white-space: nowrap;
-  line-height: 1.25;
-  font-size: clamp(16px, 2.2vh, 34px);
-  font-weight: 700;
+  line-height: 1.2;
+  font-size: clamp(14px, 1.78vh, 24px);
+  font-weight: 500;
   font-family: "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", sans-serif;
-  border-radius: .68vh;
-  color: #f3f5f7;
+  border-radius: .48vh;
+  color: #c5ced6;
 }
-.edition-tabs .chosen { color: #17201e; background: #f4c46a; }
+.edition-tab text {
+  font-size: inherit;
+  font-weight: 500;
+  color: inherit;
+}
+.edition-tabs .chosen {
+  color: #000;
+  background: #f4c46a;
+  font-weight: 500;
+}
+.edition-tabs .chosen text {
+  color: #000;
+  font-weight: 500;
+}
 .page .right-section .help, .retry-score, .track-change {
   cursor: pointer;
   color: #c2cbd4;
@@ -1784,12 +1805,19 @@ export default tvRemote;
 }
 .right-section .help { text-align: center; padding-top: 1.35vh; flex: none; }
 .retry-score, .track-change { display: block; color: #8bd3c3; margin-block: 1vh; }
-.page.is-digital .sound-choice {
+.page.has-follow .sound-choice {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   padding-block: .7vh;
 }
-.is-digital .sound-option + .sound-option { margin-left: 2vh; }
+.page.has-follow .sound-choice .section-label {
+  flex: none;
+  margin: 0 1.2vh 0 0;
+  white-space: nowrap;
+  letter-spacing: .06em;
+}
+.has-follow .sound-option + .sound-option { margin-left: 1.2vh; }
 .position-label {
   display: block;
   margin-top: .45vh;
@@ -1797,12 +1825,18 @@ export default tvRemote;
   font-size: 12px;
   font-weight: 700;
 }
-.page.is-digital .sound-choice .section-label { margin: 0 2vh 0 0; }
-.sound-option { min-height: 3.2vh; font-size: 2.12vh; color: #b6c2ca; }
+.sound-option {
+  flex: none;
+  min-height: 3.2vh;
+  font-size: 1.78vh;
+  color: #b6c2ca;
+  white-space: nowrap;
+}
+.sound-option text { white-space: nowrap; }
 .sound-option.selected { color: #f7f9f8; font-weight: 650; }
 .radio { width: 1.5vh; height: 1.5vh; border: 2px solid #7a8992; border-radius: 50%; margin-right: 1.35vh; }
 .sound-option.selected .radio { background: #f6ba44; border-color: #f6ba44; box-shadow: inset 0 0 0 .31vh #141a21; }
-.is-digital .metro-block, .is-digital .track-block { flex: 1; min-height: 0; border-bottom: none; }
+.has-follow .metro-block, .has-follow .track-block { flex: 1; min-height: 0; border-bottom: none; }
 .transport { flex: none; }
 .play-follow {
   justify-content: center;
@@ -1829,7 +1863,7 @@ export default tvRemote;
   border-radius: 1vh;
   font-size: 2.2vh;
 }
-.page.is-digital .right-section .help { padding-top: .55vh; }
+.page.has-follow .right-section .help { padding-top: .55vh; }
 .page .sidebar-panel { padding-block: 1.75vh; margin-bottom: 0; }
 .page .beat-display { margin-bottom: 0; }
 .page .metro-bpm-row { margin: 1.45vh 0; }
@@ -1861,6 +1895,7 @@ export default tvRemote;
   .section-label { margin-bottom: 1vh; }
   .sheet-title { font-size: 2.35vh; }
   .page-info, .acc-status { margin-top: .6vh; }
+  .edition-block .page-info { margin-top: 1.4vh; }
   .metro-icon, .sig-label { display: none; }
   .metro-header { margin-bottom: 0; }
   .bpm-value { font-size: 4.2vh; margin-right: .8vh; }
@@ -1904,7 +1939,7 @@ export default tvRemote;
   .day-art { width: min(4.67vh, 10.67vw); height: min(4.67vh, 10.67vw); }
   .edition-block { grid-column: 1; grid-row: 2 / 4; }
   .edition-tabs { margin-bottom: 8px; }
-  .edition-tab { font-size: clamp(12px, 2vw, 17px); min-height: 30px; }
+  .edition-tab { font-size: clamp(12px, 1.9vw, 15px); min-height: 24px; font-weight: 500; }
   .page .sheet-title { font-size: clamp(14px, 2.5vw, 20px); }
   .page .page-info, .position-label, .page .acc-status, .page .track-change, .page .right-section .help {
     font-size: clamp(11px, 2.1vw, 16px);
