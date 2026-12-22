@@ -33,18 +33,32 @@
 
     <view class="right-section">
       <view class="sidebar-calendar">
-        <view class="sidebar-fest-mini">
-          <text class="mini-lunar">农历 {{ lunarText }} · {{ calendarExtra.shichenText }}</text>
-          <text v-if="holidayText" class="mini-holiday">{{ holidayText }}</text>
-          <text v-else class="mini-holiday muted">今日无节</text>
+        <view class="calendar-header">
+          <text class="current-time">{{ currentTimeShort }}</text>
+          <text class="current-date-cn">{{ chineseDateText }}</text>
         </view>
-        <view class="time-info-block">
-          <view class="time-main">
-            <text class="section-label">TIME</text>
-            <text class="current-time">{{ currentTimeShort }}</text>
-            <text class="current-date-cn">{{ chineseDateText }}</text>
+        <view class="calendar-header calendar-secondary">
+          <text class="mini-lunar">农历 {{ calendarExtra.lunarText }} · {{ calendarExtra.shichenText }}</text>
+          <text v-if="weather && weather.city" class="weather-city">{{ weather.city }}</text>
+        </view>
+        <view class="calendar-days">
+          <view class="calendar-day">
+            <view class="day-illustration">
+              <text class="day-heading">今日</text>
+              <image class="day-art" :src="calendarExtra.illustration || todayWeather.image" mode="aspectFit" />
+            </view>
+            <text class="day-label" :class="{ 'mini-holiday': calendarExtra.holidayText }">{{ calendarExtra.holidayText || todayWeather.text }}</text>
+            <text class="day-temperature">{{ todayWeather.degrees }}</text>
           </view>
-          <image class="season-mark" :src="seasonImage" mode="aspectFit" />
+          <view class="day-divider"></view>
+          <view class="calendar-day">
+            <view class="day-illustration">
+              <text class="day-heading">明日</text>
+              <image class="day-art" :src="tomorrowWeather.image" mode="aspectFit" />
+            </view>
+            <text class="day-label">{{ tomorrowWeather.text }}</text>
+            <text class="day-temperature">{{ tomorrowWeather.degrees }}</text>
+          </view>
         </view>
       </view>
 
@@ -138,8 +152,9 @@ import { getFlatImagesFromStatic } from '@/src/data/flatImages';
 import { flattenCatalog, getMergedSheetList, mergeAccompaniments, refreshMetronomeSettings, updateSheetMetronome } from '@/src/api/sheetApi';
 import { getLocalSyncedImages, updateLocalSyncedMetronome } from '@/src/utils/syncImages';
 import { applyMetronomeFields, clampBeatPart, clampBpm } from '@/src/utils/metronome';
-import { formatChineseDate, getCalendarExtra, solarTermImageIndex } from '@/src/utils/calendarCn';
+import { formatChineseDate, getCalendarExtra } from '@/src/utils/calendarCn';
 import { blockAndroidTvDescendantFocus, disableAndroidTvFocusHighlight } from '@/src/utils/tvFocus';
+import { loadWeather, weatherDate, weatherDisplay } from '@/src/utils/weather';
 import { readTvViewport } from '@/src/utils/tvViewport';
 import MetronomePanel from '@/components/MetronomePanel.vue';
 import DigitalScore from '@/components/DigitalScore.vue';
@@ -214,6 +229,7 @@ export default {
       lastNavAt: 0,
       navBlockUntil: 0,
       now: Date.now(),
+      weather: null,
       timeClockTimer: null,
       metronomePersistTimer: null,
       metronomePersistSeq: 0,
@@ -268,11 +284,11 @@ export default {
     calendarExtra() {
       return getCalendarExtra(this.now);
     },
-    lunarText() {
-      return this.calendarExtra.lunarText || '';
+    todayWeather() {
+      return weatherDisplay(this.weather, this.now, 0);
     },
-    holidayText() {
-      return this.calendarExtra.holidayText || '';
+    tomorrowWeather() {
+      return weatherDisplay(this.weather, this.now, 1);
     },
     currentBeatLabel() {
       return this.currentBeat > 0 ? this.currentBeat : 1;
@@ -334,10 +350,6 @@ export default {
       const src = item ? item.src : '';
       return src ? src.replace(/\/thumb_/g, '/') : '';
     },
-    seasonImage() {
-      const index = solarTermImageIndex(this.now);
-      return `/static/seasons/${index < 10 ? '0' : ''}${index}.png`;
-    }
   },
   async onLoad(query) {
     this.preferDigital = (query && query.edition === 'digital') || uni.getStorageSync('tv_prefer_digital') === '1';
@@ -528,6 +540,13 @@ export default {
       this.stopTimeClock();
       const tick = () => {
         this.now = Date.now();
+        const date = weatherDate(this.now);
+        if (this.weatherDay === date) return;
+        this.weatherDay = date;
+        this.weather = null;
+        loadWeather(this.now).then(weather => {
+          if (!this.disposed && this.weatherDay === date) this.weather = weather;
+        });
       };
       tick();
       const delay = 1000 - (Date.now() % 1000);
@@ -1313,35 +1332,85 @@ export default tvRemote;
 .sidebar-calendar {
   flex: none;
   border-bottom: 1px solid var(--sn-line);
-  padding-bottom: 1.35vh;
+  padding-bottom: 1.15vh;
+  font-variant-numeric: tabular-nums;
 }
-.sidebar-fest-mini {
+.calendar-header {
   display: flex;
-  flex-direction: row;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  margin-bottom: .8vh;
-  text-align: right;
-  flex-shrink: 0;
-}
-.mini-lunar,
-.mini-holiday {
-  font-size: 13px;
-  color: var(--sn-ink);
-  font-weight: 600;
-  letter-spacing: 0.4px;
+  justify-content: space-between;
+  line-height: 1.3;
   white-space: nowrap;
 }
-.mini-holiday {
-  margin-left: 10px;
+.current-time {
+  color: #f4c46a;
+  font-size: 3.05vh;
+  font-weight: 700;
+}
+.current-date-cn { font-size: 1.78vh; }
+.calendar-secondary {
+  margin-top: .25vh;
+  font-size: 1.66vh;
+  color: #bdc8ce;
+}
+.weather-city {
+  margin-left: 1vh;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.calendar-days {
+  margin-top: 1.35vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.calendar-day {
+  width: 47%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: min(1.65vh, 1vw);
+  line-height: 1.32;
+  white-space: nowrap;
+}
+.day-illustration {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: .45vh;
+}
+.day-heading {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  line-height: 1.15;
+  font-size: .96em;
+  letter-spacing: .16em;
+  padding-top: .16em;
+  margin-right: .6em;
+  color: #cfdae0;
+}
+.day-art {
+  width: 7.6vh;
+  height: 7.6vh;
+  image-rendering: auto;
+}
+.day-divider {
+  align-self: center;
+  width: 1px;
+  height: 11vh;
+  background: linear-gradient(transparent, rgba(202, 217, 227, .32), transparent);
+}
+.day-label, .day-temperature {
   max-width: 100%;
-  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.mini-holiday.muted {
-  color: var(--sn-muted);
-  font-weight: 500;
-}
+.day-label { font-weight: 600; }
+.mini-holiday { color: #ffd482; }
+.day-temperature { font-size: .96em; color: #c3cfd6; margin-top: .2vh; }
 .sidebar-panel {
   flex: 0 0 auto;
   min-width: 0;
@@ -1433,40 +1502,6 @@ export default tvRemote;
 .img-error text {
   color: #ffc8c8;
   font-size: 12px;
-}
-.time-info-block {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-.time-main {
-  flex: 1;
-  min-width: 0;
-}
-.season-mark {
-  width: 83px;
-  height: 83px;
-  flex: none;
-  margin-left: 8px;
-}
-.current-time {
-  display: block;
-  font-size: clamp(22px, 2.8vh, 30px);
-  font-weight: 700;
-  color: var(--sn-gold);
-  letter-spacing: 0.5px;
-  text-align: left;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-}
-.current-date-cn {
-  display: block;
-  margin-top: 10px;
-  font-size: 14px;
-  color: var(--sn-muted);
-  text-align: left;
-  line-height: 1.2;
 }
 .sheet-title {
   display: block;
@@ -1652,13 +1687,7 @@ export default tvRemote;
   --sidebar-w: 22%;
 }
 .page.is-uhd .section-label { font-size: 16px; margin-bottom: 14px; }
-.page.is-uhd .mini-lunar { font-size: 18px; }
-.page.is-uhd .mini-lunar,
-.page.is-uhd .mini-holiday { font-size: 16px; }
 .page.is-uhd .sidebar-panel { padding: 40px 0 36px; }
-.page.is-uhd .current-time { font-size: 40px; }
-.page.is-uhd .season-mark { width: 125px; height: 125px; }
-.page.is-uhd .current-date-cn,
 .page.is-uhd .page-info { font-size: 18px; }
 .page.is-uhd .sheet-title { font-size: 22px; }
 .page.is-uhd .bpm-value { font-size: 48px; }
@@ -1710,9 +1739,14 @@ export default tvRemote;
 }
 .right-section .help { text-align: center; padding-top: 1.35vh; flex: none; }
 .retry-score, .track-change { display: block; color: #8bd3c3; margin-block: 1vh; }
-.is-digital .sidebar-panel { padding: 2.1vh 0; margin: 0; }
-.is-digital .sound-choice { padding-block: 1.2vh; }
-.is-digital .metro-block, .is-digital .track-block { padding-top: 1.2vh; }
+.page.is-digital .sidebar-panel { padding: 1.4vh 0; margin: 0; }
+.page.is-digital .sound-choice {
+  display: flex;
+  align-items: center;
+  padding: 1.05vh 0;
+}
+.is-digital .sound-option + .sound-option { margin-left: 2vh; }
+.page.is-digital .metro-block, .page.is-digital .track-block { padding-top: 1.2vh; }
 .is-digital .sheet-title {
   font-size: 2.55vh;
   line-height: 1.35;
@@ -1731,7 +1765,7 @@ export default tvRemote;
 }
 .is-digital .page-info { margin-top: 1.1vh; color: #b7c4d1; }
 .position-label { display: block; font-size: 2.02vh; margin-top: .8vh; font-weight: 650; color: #ffca69; }
-.is-digital .sound-choice .section-label { margin-bottom: 1vh; }
+.page.is-digital .sound-choice .section-label { margin: 0 2vh 0 0; }
 .is-digital .sound-option { min-height: 3.4vh; }
 .sound-option { min-height: 4.4vh; font-size: 2.12vh; color: #b6c2ca; }
 .sound-option.selected { color: #f7f9f8; font-weight: 650; }
@@ -1744,7 +1778,7 @@ export default tvRemote;
 .is-digital .sig-side { margin-left: auto; }
 .is-digital .sig-value { font-size: 2.65vh; }
 .is-digital .metro-bpm-row { margin: 1.25vh 0 0; }
-.is-digital .beat-dots { padding: 1.8vh 0; }
+.is-digital .beat-dots { padding: 1.15vh 0; }
 .is-digital .beat-dot { flex: 0 1 2.8vh; width: 2.8vh; height: 2.8vh; }
 .is-digital .beat-display { margin: 0; }
 .transport { flex: none; }
@@ -1781,7 +1815,8 @@ export default tvRemote;
   .right-section { padding-left: 18px; }
 }
 @media screen and (max-height: 760px) {
-  .season-mark { width: 62px; height: 62px; }
+  .sig-label { display: none; }
+  .sig-side { margin-left: auto; }
   .sidebar-panel { padding: 18px 0 16px; margin-bottom: 8px; }
   .metro-bpm-row { margin: 12px 0 10px; }
   .beat-display { margin-top: 6px; margin-bottom: 16px; }
@@ -1793,16 +1828,13 @@ export default tvRemote;
   .left-section { padding-right: 12px; }
   .right-section { padding-left: 8px; }
   .page:not(.is-digital) .sidebar-panel { padding-block: 1.35vh; }
-  .sidebar-fest-mini { margin-bottom: 1vh; }
-  .mini-lunar, .mini-holiday, .section-label, .page-info, .acc-status, .metro-status, .beat-caption {
+  .current-date-cn { font-size: 1.62vh; }
+  .section-label, .page-info, .acc-status, .metro-status, .beat-caption {
     font-size: 1.85vh;
     line-height: 1.3;
     letter-spacing: 0;
   }
   .section-label { margin-bottom: 1vh; }
-  .season-mark { width: 8.6vh; height: 8.6vh; margin-left: .6vh; }
-  .current-time { font-size: 3.45vh; }
-  .current-date-cn { margin-top: 1vh; font-size: 1.83vh; }
   .sheet-title { font-size: 2.35vh; }
   .page-info, .acc-status { margin-top: .6vh; }
   .metro-icon, .sig-label { display: none; }
@@ -1832,11 +1864,20 @@ export default tvRemote;
   }
   .page .right-section .sidebar-panel { padding: 0; margin: 0; border: 0; }
   .section-label, .sig-label, .metro-icon { display: none; }
-  .sidebar-calendar { grid-column: 1 / -1; grid-row: 1; }
-  .sidebar-fest-mini { justify-content: space-between; text-align: left; }
-  .season-mark { width: 44px; height: 44px; }
+  .sidebar-calendar {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    display: grid;
+    align-items: center;
+    grid-template-columns: 43% 57%;
+  }
+  .calendar-header { flex-direction: column; align-items: flex-start; }
   .current-time { font-size: 20px; }
-  .current-date-cn { margin-top: 4px; font-size: 13px; }
+  .current-date-cn, .calendar-secondary { font-size: clamp(11px, 2vw, 15px); }
+  .calendar-day { font-size: clamp(10px, 2.8vw, 14px); }
+  .calendar-days { grid-column: 2; grid-row: 1 / 3; margin: 0; }
+  .weather-city { margin-left: 0; }
+  .day-art { width: min(7vh, 16vw); height: min(7vh, 16vw); }
   .edition-block { grid-column: 1; grid-row: 2 / 4; }
   .edition-tabs { margin-bottom: 8px; }
   .edition-tab { font-size: clamp(12px, 2vw, 17px); min-height: 30px; }
@@ -1845,7 +1886,7 @@ export default tvRemote;
     font-size: clamp(11px, 2.1vw, 16px);
     margin: 4px 0 0;
   }
-  .sound-choice { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .sound-choice { display: flex; flex-wrap: wrap; }
   .sound-option { font-size: clamp(13px, 2vw, 18px); min-height: 32px; }
   .radio { width: 10px; height: 10px; margin-right: 5px; }
   .metro-header, .beat-caption { display: none; }

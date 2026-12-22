@@ -421,6 +421,7 @@
         <bar-style>light-light</bar-style>
       </barline>
     </measure>
+    <!-- 暂停显示第二行。恢复时取消本段注释，并将 manifest.json 的 pages[0].cuts 恢复为 [0, 577, 1139]。
     <measure number="14">
       <print new-system="yes"/>
       <barline location="left">
@@ -818,5 +819,6 @@
         <bar-style>light-light</bar-style>
       </barline>
     </measure>
+    -->
   </part>
 </score-partwise>

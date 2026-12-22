@@ -56,6 +56,24 @@ export function formatChineseDate(input) {
   return `${chineseNumber(date.getMonth() + 1)}月${chineseNumber(date.getDate())}日 星期${WEEKDAYS[date.getDay()]}`;
 }
 
+const HOLIDAY_ART = {
+  元旦: 'new-year', 妇女节: 'women', 植树节: 'arbor', 劳动节: 'labor', 青年节: 'youth',
+  儿童节: 'children', 建党节: 'party', 建军节: 'army', 教师节: 'teachers', 国庆节: 'national',
+  国家公祭日: 'memorial', 母亲节: 'mother', 父亲节: 'father',
+  春节: 'spring-festival', 元宵节: 'lanterns', 龙抬头: 'dragon', 端午节: 'dragon-boat',
+  七夕节: 'qixi', 中元节: 'river-lantern', 中秋节: 'mid-autumn', 重阳节: 'double-nine',
+  腊八节: 'laba', 北方小年: 'little-year-north', 南方小年: 'little-year-south', 除夕: 'eve',
+  情人节: 'valentine', 圣帕特里克节: 'shamrock', 愚人节: 'april-fools', 世界地球日: 'earth',
+  万圣节: 'halloween', 光棍节: 'singles', 平安夜: 'christmas-eve', 圣诞节: 'christmas', 感恩节: 'thanksgiving',
+};
+
+function calendarArt(holidays, term) {
+  if (holidays.length) return '/static/holidays/' + HOLIDAY_ART[holidays[0]] + '.png';
+  if (!term) return '';
+  const index = SOLAR_TERMS.indexOf(term) + 1;
+  return '/static/seasons/' + String(index).padStart(2, '0') + '.png';
+}
+
 function lunarYearDays(y) {
   let sum = 348;
   const info = LUNAR_INFO[y - 1900];
@@ -152,7 +170,7 @@ function nthWeekdayOfMonth(year, monthIndex, weekday, nth) {
   return day;
 }
 
-/** 国内节日优先；同日多个国内节日用顿号连接 */
+/** 国内节日优先，保留同日的多个节日。 */
 function getDomesticHoliday(date, lunar) {
   const m = date.getMonth() + 1;
   const d = date.getDate();
@@ -234,7 +252,7 @@ function getInternationalHoliday(date) {
 
 /**
  * @param {Date|number} input
- * @returns {{ lunarText: string, lunarFull: string, shichenText: string, holidayText: string, holidaySource: 'domestic'|'international'|'solar-term'|'' }}
+ * @returns {{ lunarText: string, lunarFull: string, shichenText: string, holidayText: string, illustration: string, holidaySource: 'domestic'|'international'|'solar-term'|'' }}
  */
 export function getCalendarExtra(input) {
   const date = input instanceof Date ? input : new Date(input);
@@ -247,6 +265,7 @@ export function getCalendarExtra(input) {
     lunarFull: lunar.text,
     // 子时 starts at 23:00, and the remaining branches start on odd hours.
     shichenText: ZHI[Math.floor((date.getHours() + 1) / 2) % ZHI.length] + '时',
+    illustration: calendarArt(holidays, term),
     holidayText: term ? [...holidays, term].join(' · ') : holidays.join(' · '),
     holidaySource: domestic.length ? 'domestic' : holidays.length ? 'international' : term ? 'solar-term' : ''
   };
