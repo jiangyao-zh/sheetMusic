@@ -27,6 +27,7 @@ export default {
       selecting: false,
       followMode: 'click',
       followStatus: 'idle',
+      countInBeat: 0,
       preparing: false,
       trackSeconds: 0,
       followVisual: null,
@@ -47,9 +48,10 @@ export default {
     },
     entry() { return this.events[this.position] || null; },
     usingTrack() { return this.followMode === 'audio'; },
-    following() { return this.followStatus === 'playing' || this.followStatus === 'starting'; },
+    following() { return this.countInBeat > 0 || this.followStatus === 'playing' || this.followStatus === 'starting'; },
     playLabel() {
       if (!this.entry) return '正在排版';
+      if (this.countInBeat) return '取消预备';
       if (this.following) return '暂停';
       if (this.followStatus === 'paused') return '继续';
       if (this.followStatus === 'ended') return '重播';
@@ -82,6 +84,7 @@ export default {
   },
   methods: {
     async prepareScore() {
+      this.cancelCountIn();
       const request = this.scoreRequest = (this.scoreRequest || 0) + 1;
       this.digital = false;
       this.digitalScore = null;
@@ -150,6 +153,7 @@ export default {
     },
     resetPosition() {
       if (!this.events.length) return;
+      this.cancelCountIn();
       const page = this.pageIndex - this.currentWork.first;
       const index = this.events.findIndex(event => event.page === page);
       this.position = Math.max(0, index);
@@ -173,8 +177,50 @@ export default {
       if (!this.entry) return;
       this.selecting = false;
       if (this.followStatus === 'ended') this.selectEvent(0);
+      if (this.followStatus === 'paused' || (this.followStatus === 'idle' && this.beatPosition === 0)) {
+        this.startCountIn();
+        return;
+      }
+      this.startFollowClock();
+    },
+    startFollowClock() {
       if (this.usingTrack) this.startTrack();
       else this.startClicks();
+    },
+    startCountIn() {
+      if (!this.audioMode) this.initAudio();
+      const map = this.usingTrack && this.calibration;
+      // The calibrated recordings include their own clicks before the first note.
+      // Cue the recording while our three beats play so the two cues never stack.
+      if (map && this.audioCtx && !this.audioResume && this.beatPosition === 0 && map[0][1] > 0) {
+        try { this.audioCtx.seek(map[0][1]); } catch (e) { /* retry once the audio starts */ }
+      }
+      let interval = 60000 / this.bpm;
+      if (map) {
+        const beat = 4 / this.beatDenominator;
+        const startBeat = Math.min(this.beatPosition, map[map.length - 1][0] - beat);
+        interval = (interpolate(map, startBeat + beat) - interpolate(map, startBeat)) * 1000;
+      }
+      const start = now();
+      let remaining = 3;
+      const advance = () => {
+        this.countInBeat = remaining;
+        if (remaining === 0) {
+          this.countInTimer = null;
+          this.startFollowClock();
+          return;
+        }
+        this.playCountInTone();
+        remaining--;
+        const next = start + (3 - remaining) * interval;
+        this.countInTimer = setTimeout(advance, Math.max(0, next - now()));
+      };
+      advance();
+    },
+    cancelCountIn() {
+      if (this.countInTimer != null) clearTimeout(this.countInTimer);
+      this.countInTimer = null;
+      this.countInBeat = 0;
     },
     restartFollow() {
       this.stopFollow();
@@ -191,6 +237,7 @@ export default {
       this.resetVisual();
     },
     pauseFollow() {
+      if (this.countInBeat) return this.cancelCountIn();
       if (!this.following) return;
       this.followStatus = 'paused';
       const sample = this.followVisual;
@@ -348,6 +395,7 @@ export default {
     retimeFollow() {
       if (!this.digital || !this.entry || this.usingTrack) return;
       this.updateTempoMaps();
+      if (this.countInBeat) return;
       if (this.following) {
         this.anchorTime = now() - interpolate(this.practicePoints, this.beatPosition) * 1000;
         this.resetVisual();
@@ -390,7 +438,7 @@ export default {
       if (this.pendingTrackBeat !== null) {
         const beat = this.pendingTrackBeat;
         this.pendingTrackBeat = null;
-        const to = beat === 0 ? 0 : interpolate(map, beat);
+        const to = interpolate(map, beat);
         if (Math.abs(this.audioCtx.currentTime - to) > 0.09) {
           this.seekingTrack = true;
           this.seekTarget = to;

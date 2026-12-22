@@ -13,6 +13,7 @@
           :key="digitalScore.id + digitalScore.version"
           :score="digitalScore"
           :position="position"
+          :count-in-beat="countInBeat"
           :follow-state="followVisual"
           @ready="onScoreReady"
           @select="selectNote"
@@ -72,7 +73,7 @@
       <view v-if="!digital || !usingTrack" class="sidebar-panel metro-block">
         <view class="metro-header">
           <text class="section-label">METRONOME</text>
-          <text class="metro-status" :class="{ running: enabled }">{{ enabled ? '已启动' : '已停止' }}</text>
+          <text class="metro-status" :class="{ running: enabled || countInBeat }">{{ countInBeat ? '预备中' : enabled ? '已启动' : '已停止' }}</text>
         </view>
 
         <view class="metro-bpm-row">
@@ -87,7 +88,7 @@
           </view>
         </view>
 
-        <view class="beat-display">
+        <view v-show="!countInBeat" class="beat-display">
           <view class="beat-dots">
             <view
               v-for="n in beatsPerBar"
@@ -193,6 +194,7 @@ export default {
       currentBeat: 0,
       nativeSoundPool: null,
       nativeSoundId: 0,
+      nativeCueId: 0,
       nativeSoundReady: false,
       nativeToneGen: null,
       webAudioContext: null,
@@ -613,6 +615,8 @@ export default {
       try {
         const SoundPool = plus.android.importClass('android.media.SoundPool');
         this.nativeSoundPool = new SoundPool(4, 3, 0);
+        const cuePath = plus.io.convertLocalFileSystemURL('_www/static/count-in.wav');
+        if (cuePath) this.nativeCueId = this.nativeSoundPool.load(cuePath.replace(/^file:\/\//, ''), 1);
 
         let filePath = plus.io.convertLocalFileSystemURL('_www/static/freesound.mp3');
         if (filePath && filePath.indexOf('file://') === 0) {
@@ -646,6 +650,12 @@ export default {
         if (AC) {
           this.webAudioContext = new AC();
           this.audioMode = 'webaudio';
+          const ctx = this.webAudioContext;
+          fetch('./static/count-in.wav')
+            .then(response => response.arrayBuffer())
+            .then(bytes => ctx.decodeAudioData(bytes))
+            .then(buffer => { if (this.webAudioContext === ctx) this.cueBuffer = buffer; })
+            .catch(() => { /* Use the synthesized cue while the sample is unavailable. */ });
         }
       } catch (e) {
         console.log('[节拍器] Web Audio API 初始化失败:', e.message || e);
@@ -656,6 +666,39 @@ export default {
       if (!this.nativeToneGen) return false;
       try { this.nativeToneGen.startTone(10, 25); } catch (e) { /* 忽略 */ }
       return true;
+    },
+    playCountInTone() {
+      // #ifdef APP-PLUS
+      if (this.nativeSoundPool && this.nativeCueId > 0) {
+        try {
+          if (this.nativeSoundPool.play(this.nativeCueId, 1, 1, 1, 0, 1)) return;
+        } catch (e) { /* Use the built-in prompt tone while SoundPool loads. */ }
+      }
+      if (this.nativeToneGen) {
+        try { this.nativeToneGen.startTone(27, 150); } catch (e) { /* TONE_PROP_PROMPT */ }
+        return;
+      }
+      // #endif
+      const ctx = this.webAudioContext;
+      if (!ctx) return;
+      if (ctx.state === 'suspended') ctx.resume();
+      if (this.cueBuffer) {
+        const source = ctx.createBufferSource();
+        source.buffer = this.cueBuffer;
+        source.connect(ctx.destination);
+        source.start();
+        return;
+      }
+      const tone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = ctx.currentTime;
+      tone.frequency.value = 660;
+      tone.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.45, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      tone.start(t);
+      tone.stop(t + 0.18);
     },
     playClick() {
       const mode = this.audioMode;
@@ -1050,7 +1093,7 @@ export default {
       this.audioCtx = ctx;
       ctx.onPlay(() => {
         if (ctx !== this.audioCtx) return;
-        if (this.digital && (!this.usingTrack || !this.following)) {
+        if (this.digital && (!this.usingTrack || !this.following || this.countInBeat)) {
           ctx.pause();
           return;
         }
@@ -1068,7 +1111,7 @@ export default {
       ctx.onEnded(() => {
         if (ctx !== this.audioCtx) return;
         this.audioStatus = 'ended';
-        if (this.digital && this.usingTrack && this.following) {
+        if (this.digital && this.usingTrack && this.following && !this.countInBeat) {
           this.trackSeconds = this.trackDuration;
           this.showEvent(this.events.length - 1);
           this.finishFollow();

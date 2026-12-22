@@ -7,6 +7,8 @@
     :change:follow-state="staff.updateFollow"
     :position="position"
     :change:position="staff.showPosition"
+    :cue="countInBeat"
+    :change:cue="staff.showCountIn"
   ></view>
 </template>
 
@@ -15,6 +17,7 @@ export default {
   props: {
     score: { type: Object, required: true },
     position: { type: Number, default: 0 },
+    countInBeat: { type: Number, default: 0 },
     followState: { type: Object, default: null },
   },
   methods: {
@@ -343,7 +346,10 @@ export default {
           owner.callMethod('onSelect', current === undefined ? matches[0] : current);
         };
         if (!this.onRasterResize) {
-          this.onRasterResize = () => this.queueStaffRaster();
+          this.onRasterResize = () => {
+            this.queueStaffRaster();
+            this.placeCountIn();
+          };
           window.addEventListener('resize', this.onRasterResize);
           if (typeof ResizeObserver !== 'undefined') {
             this.rasterObserver = new ResizeObserver(this.onRasterResize);
@@ -364,6 +370,34 @@ export default {
     },
     showPosition(index) {
       if (!this.followSample?.active) this.drawPosition(index).catch(this.reportScoreError);
+    },
+    showCountIn(beat) {
+      if (!beat) {
+        this.cueBadge?.remove();
+        this.cueBadge = null;
+        return;
+      }
+      if (!this.cueBadge) {
+        this.cueBadge = document.createElement('div');
+        this.cueBadge.className = 'tv-count-in';
+        this.cueBadge.setAttribute('aria-live', 'polite');
+        this.$el.append(this.cueBadge);
+      }
+      this.cueBadge.textContent = String(beat);
+      this.cueBadge.dataset.beat = String(beat);
+      this.placeCountIn();
+    },
+    placeCountIn() {
+      if (!this.cueBadge || !this.currentRow) return;
+      const tip = this.markers.get(this.currentRow).tip.getBoundingClientRect();
+      const paper = this.$el.getBoundingClientRect();
+      const x = tip.left + tip.width / 2 - paper.left;
+      const y = tip.top - paper.top;
+      const size = Math.max(0, Math.min(paper.height * 0.068, y - 2, 2 * x, 2 * (paper.width - x)));
+      Object.assign(this.cueBadge.style, {
+        left: x + 'px', top: y + 'px',
+        width: size + 'px', height: size + 'px', fontSize: size * 0.7 + 'px',
+      });
     },
     reportScoreError(error) {
       if (!this.layout || !this.owner) return;
@@ -416,6 +450,7 @@ export default {
       this.moving = ratio > 0 || restCenter != null;
       this.currentRow = currentRow;
       this.lastIndex = index;
+      this.placeCountIn();
     },
     clearAfterimages() {
       this.afterimages?.forEach(mark => mark.remove());
@@ -501,6 +536,7 @@ export default {
   },
   beforeDestroy() {
     this.renderRequest = -1;
+    this.showCountIn(0);
     this.cancelIdle();
     this.stopVisualFrame();
     this.clearAfterimages();
@@ -585,4 +621,21 @@ export default {
 .tv-score ::v-deep .tv-band { fill: var(--follow-band); }
 .tv-score ::v-deep .tv-afterimage { fill: var(--follow-accent); opacity: .24; }
 .tv-score ::v-deep .tv-pointer { fill: var(--follow-accent); stroke: var(--score-paper, #f7f0d2); stroke-width: 1.5; }
+.tv-score ::v-deep .tv-count-in {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fffdf5;
+  pointer-events: none;
+  font-size: 0;
+  font-weight: 700;
+  line-height: 1;
+}
+.tv-score ::v-deep .tv-count-in[data-beat="3"] { background: #be4036; }
+.tv-score ::v-deep .tv-count-in[data-beat="2"] { background: #f5c43e; color: #352b0b; }
+.tv-score ::v-deep .tv-count-in[data-beat="1"] { background: #28784b; }
 </style>
