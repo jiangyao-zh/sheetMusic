@@ -44,20 +44,24 @@
         <view class="calendar-days">
           <view class="calendar-day">
             <view class="day-illustration">
-              <text class="day-heading">今日</text>
+              <view class="day-heading"><text v-for="letter in todayWeekday" :key="'today-' + letter">{{ letter }}</text></view>
               <image class="day-art" :src="calendarExtra.illustration || todayWeather.image" mode="aspectFit" />
             </view>
-            <text class="day-label" :class="{ 'mini-holiday': calendarExtra.holidayText }">{{ calendarExtra.holidayText || todayWeather.text }}</text>
-            <text class="day-temperature">{{ todayWeather.degrees }}</text>
+            <view class="day-meta">
+              <text class="day-label" :class="{ 'mini-holiday': calendarExtra.holidayText }">{{ calendarExtra.holidayText || todayWeather.text }}</text>
+              <text class="day-temperature">{{ todayWeather.degrees }}</text>
+            </view>
           </view>
           <view class="day-divider"></view>
           <view class="calendar-day">
             <view class="day-illustration">
-              <text class="day-heading">明日</text>
+              <view class="day-heading"><text v-for="letter in tomorrowWeekday" :key="'tomorrow-' + letter">{{ letter }}</text></view>
               <image class="day-art" :src="tomorrowWeather.image" mode="aspectFit" />
             </view>
-            <text class="day-label">{{ tomorrowWeather.text }}</text>
-            <text class="day-temperature">{{ tomorrowWeather.degrees }}</text>
+            <view class="day-meta">
+              <text class="day-label">{{ tomorrowWeather.text }}</text>
+              <text class="day-temperature">{{ tomorrowWeather.degrees }}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -70,12 +74,11 @@
         <text v-else-if="scoreError" class="retry-score" @click="prepareScore">电子谱加载失败 · 重试</text>
         <text v-else class="section-label">{{ scoreLoading ? '正在读取电子谱' : 'SHEET' }}</text>
         <text class="sheet-title">{{ displayTitle }}</text>
-        <text class="page-info">{{ displaySubtitle }}{{ digital ? screenLabel : ' · ' + pageMetaLine }}</text>
-        <text v-if="digital" class="position-label">{{ positionLabel }}</text>
+        <text class="page-info">{{ digital ? digitalMetaLine : displaySubtitle + ' · ' + pageMetaLine }}</text>
       </view>
 
       <view v-if="digital" class="sidebar-panel sound-choice">
-        <text class="section-label">跟谱方式</text>
+        <text class="section-label">FOLLOW MODE</text>
         <view class="sound-option" :class="{ selected: !usingTrack }" @click="setFollowMode('click')">
           <view class="radio"></view><text>节拍器</text>
         </view>
@@ -126,10 +129,6 @@
         <view class="play-follow" :class="{ busy: !entry }" @click="toggleFollow">
           <text>{{ selecting ? '从这里播放' : playLabel }}</text>
         </view>
-        <view class="transport-options">
-          <text @click="beginSelection">{{ selecting ? '取消选音' : '选择起点' }}</text>
-          <text @click="restartFollow">从头播放</text>
-        </view>
       </view>
       <view class="help" @click="openPanelSafely">
         <text v-if="selecting">左右选音 · 上下换行</text>
@@ -160,6 +159,14 @@ import MetronomePanel from '@/components/MetronomePanel.vue';
 import DigitalScore from '@/components/DigitalScore.vue';
 import { screenAt } from '@/src/utils/scoreTiming';
 import follow, { now as monotonicNow } from './follow';
+
+const WEEKDAY_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+function weekdayLetters(input, offset) {
+  const date = new Date(input);
+  date.setDate(date.getDate() + offset);
+  return WEEKDAY_EN[date.getDay()].split('');
+}
 
 const KEY_MAP = {
   4: 'back', 13: 'enter', 19: 'up', 20: 'down', 21: 'left', 22: 'right',
@@ -202,6 +209,7 @@ export default {
       pageIndex: 0,
       panelVisible: false,
       panelSelection: '',
+      startChoice: 'custom',
       bpm: 80,
       beatsPerBar: 4,
       beatDenominator: 4,
@@ -284,6 +292,32 @@ export default {
     calendarExtra() {
       return getCalendarExtra(this.now);
     },
+    todayWeekday() {
+      return weekdayLetters(this.now, 0);
+    },
+    tomorrowWeekday() {
+      return weekdayLetters(this.now, 1);
+    },
+    digitalMetaLine() {
+      const page = this.digitalPageLabel;
+      const position = this.positionLabel;
+      return page ? `${page} · ${position}` : position;
+    },
+    digitalPageLabel() {
+      const pages = this.digitalScore?.pages || [];
+      if (!this.entry || !pages.length) return '';
+      const screensOf = item => Math.max(1, Math.ceil(((item.cuts?.length || 1) - 1) / 5));
+      let current = 0;
+      let total = 0;
+      pages.forEach((item, index) => {
+        const count = screensOf(item);
+        if (index < this.entry.page) current += count;
+        total += count;
+      });
+      const lines = Math.max(1, (pages[this.entry.page]?.cuts?.length || 1) - 1);
+      current += screenAt(this.entry.line, lines) + 1;
+      return `第 ${current} / ${total} 页`;
+    },
     todayWeather() {
       return weatherDisplay(this.weather, this.now, 0);
     },
@@ -315,11 +349,10 @@ export default {
       }
       if (this.digital) {
         if (this.currentAccompaniment) {
-          rows.push({ id: 'sound', label: '跟谱方式', value: this.followSource, adjust: true });
+          rows.push({ id: 'sound', label: 'FOLLOW MODE', value: this.followSource, adjust: true });
         }
         rows.push({ id: 'play', label: '跟谱', value: this.playLabel });
-        rows.push({ id: 'select', label: '选择起点', value: '选音符' });
-        rows.push({ id: 'restart', label: '从头播放', value: '第 1 小节' });
+        rows.push({ id: 'select', label: '选择起点', value: this.startChoice === 'initial' ? '回到初始' : '自定义', adjust: true });
       }
       if (!this.digital || !this.usingTrack) {
         rows.push({ id: 'bpm', label: '速度', value: this.bpm + ' BPM', adjust: true });
@@ -1030,8 +1063,14 @@ export default {
           this.toggleAccompaniment();
           return;
         case 'play': this.toggleFollow(); break;
-        case 'select': this.beginSelection(); break;
-        case 'restart': this.restartFollow(); break;
+        case 'select':
+          if (delta) {
+            this.startChoice = this.startChoice === 'initial' ? 'custom' : 'initial';
+            return;
+          }
+          if (this.startChoice === 'initial') this.restartFollow();
+          else this.beginSelection();
+          break;
       }
       this.closePanelSafely();
     },
@@ -1046,7 +1085,7 @@ export default {
     beginSelection() {
       if (!this.entry) return;
       this.pauseFollow();
-      this.selecting = !this.selecting;
+      this.selecting = true;
     },
     consumeBack() {
       if (this.selecting) { this.selecting = false; return true; }
@@ -1339,7 +1378,7 @@ export default tvRemote;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  line-height: 1.3;
+  line-height: 1.45;
   white-space: nowrap;
 }
 .current-time {
@@ -1349,7 +1388,7 @@ export default tvRemote;
 }
 .current-date-cn { font-size: 1.78vh; }
 .calendar-secondary {
-  margin-top: .25vh;
+  margin-top: .7vh;
   font-size: 1.66vh;
   color: #bdc8ce;
 }
@@ -1372,45 +1411,51 @@ export default tvRemote;
   align-items: center;
   text-align: center;
   font-size: min(1.65vh, 1vw);
-  line-height: 1.32;
+  line-height: 1.5;
   white-space: nowrap;
 }
 .day-illustration {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: .45vh;
+  margin-bottom: .7vh;
 }
 .day-heading {
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  line-height: 1.15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.05;
   font-size: .96em;
-  letter-spacing: .16em;
-  padding-top: .16em;
   margin-right: .6em;
   color: #cfdae0;
 }
 .day-art {
-  width: 7.6vh;
-  height: 7.6vh;
+  width: 5.07vh;
+  height: 5.07vh;
   image-rendering: auto;
 }
 .day-divider {
   align-self: center;
   width: 1px;
-  height: 11vh;
+  height: 7.33vh;
   background: linear-gradient(transparent, rgba(202, 217, 227, .32), transparent);
 }
-.day-label, .day-temperature {
+.day-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
   max-width: 100%;
+  min-width: 0;
+}
+.day-label, .day-temperature {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.day-label { font-weight: 600; }
+.day-label { min-width: 0; font-weight: 600; }
 .mini-holiday { color: #ffd482; }
-.day-temperature { font-size: .96em; color: #c3cfd6; margin-top: .2vh; }
+.day-temperature { flex: none; margin-left: .45em; font-size: .96em; color: #c3cfd6; }
 .sidebar-panel {
   flex: 0 0 auto;
   min-width: 0;
@@ -1703,7 +1748,7 @@ export default tvRemote;
 .page.is-uhd .right-section { padding-left: 18px; }
 .page.is-uhd .metro-bpm-row { margin: 28px 0 24px; }
 .page.is-uhd .metro-actions { margin-top: 28px; }
-.edition-tabs, .sound-option, .play-follow, .transport-options {
+.edition-tabs, .sound-option, .play-follow {
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -1739,58 +1784,38 @@ export default tvRemote;
 }
 .right-section .help { text-align: center; padding-top: 1.35vh; flex: none; }
 .retry-score, .track-change { display: block; color: #8bd3c3; margin-block: 1vh; }
-.page.is-digital .sidebar-panel { padding: 1.4vh 0; margin: 0; }
 .page.is-digital .sound-choice {
   display: flex;
   align-items: center;
-  padding: 1.05vh 0;
+  padding-block: .7vh;
 }
 .is-digital .sound-option + .sound-option { margin-left: 2vh; }
-.page.is-digital .metro-block, .page.is-digital .track-block { padding-top: 1.2vh; }
-.is-digital .sheet-title {
-  font-size: 2.55vh;
-  line-height: 1.35;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: normal;
-  color: #f5f4f0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.position-label {
+  display: block;
+  margin-top: .45vh;
+  color: var(--sn-muted);
+  font-size: 12px;
+  font-weight: 700;
 }
-.is-digital .section-label, .is-digital .page-info, .is-digital .beat-caption, .is-digital .acc-status,
-.is-digital .metro-status, .is-digital .bpm-unit {
-  font-size: 1.75vh;
-  letter-spacing: .03em;
-}
-.is-digital .page-info { margin-top: 1.1vh; color: #b7c4d1; }
-.position-label { display: block; font-size: 2.02vh; margin-top: .8vh; font-weight: 650; color: #ffca69; }
 .page.is-digital .sound-choice .section-label { margin: 0 2vh 0 0; }
-.is-digital .sound-option { min-height: 3.4vh; }
-.sound-option { min-height: 4.4vh; font-size: 2.12vh; color: #b6c2ca; }
+.sound-option { min-height: 3.2vh; font-size: 2.12vh; color: #b6c2ca; }
 .sound-option.selected { color: #f7f9f8; font-weight: 650; }
 .radio { width: 1.5vh; height: 1.5vh; border: 2px solid #7a8992; border-radius: 50%; margin-right: 1.35vh; }
 .sound-option.selected .radio { background: #f6ba44; border-color: #f6ba44; box-shadow: inset 0 0 0 .31vh #141a21; }
-.is-digital .metro-block, .is-digital .track-block { flex: 1; min-height: 0; border-bottom: 0; }
-.is-digital .metro-header { margin-bottom: 0; }
-.is-digital .bpm-value { font-size: 4.8vh; margin-right: 1vh; }
-.is-digital .sig-label, .is-digital .metro-icon { display: none; }
-.is-digital .sig-side { margin-left: auto; }
-.is-digital .sig-value { font-size: 2.65vh; }
-.is-digital .metro-bpm-row { margin: 1.25vh 0 0; }
-.is-digital .beat-dots { padding: 1.15vh 0; }
-.is-digital .beat-dot { flex: 0 1 2.8vh; width: 2.8vh; height: 2.8vh; }
-.is-digital .beat-display { margin: 0; }
+.is-digital .metro-block, .is-digital .track-block { flex: 1; min-height: 0; border-bottom: none; }
 .transport { flex: none; }
 .play-follow {
   justify-content: center;
-  font-size: 2.5vh;
-  line-height: 1.2;
-  font-weight: 700;
+  padding: 1.05vh 1.6vh;
+  border-radius: .85vh;
   background: #efba57;
   color: #141919;
-  padding: 1.65vh 2vh;
-  border-radius: .85vh;
+}
+.play-follow text {
+  font-size: 2.2vh;
+  line-height: 1.2;
+  font-weight: 700;
+  color: #141919;
 }
 .play-follow.busy { opacity: .55; }
 .engraving-loading {
@@ -1804,12 +1829,11 @@ export default tvRemote;
   border-radius: 1vh;
   font-size: 2.2vh;
 }
-.transport-options { justify-content: space-between; margin-top: 1.15vh; font-size: 1.8vh; color: #e4edf1; }
-.transport-options text { padding: .45vh 0; }
-.page:not(.is-digital) .sidebar-panel { padding-block: 1.75vh; margin-bottom: 0; }
-.page:not(.is-digital) .beat-display { margin-bottom: 0; }
-.page:not(.is-digital) .metro-bpm-row { margin: 1.45vh 0; }
-.page:not(.is-digital) .beat-dots { padding-block: 1.5vh; }
+.page.is-digital .right-section .help { padding-top: .55vh; }
+.page .sidebar-panel { padding-block: 1.75vh; margin-bottom: 0; }
+.page .beat-display { margin-bottom: 0; }
+.page .metro-bpm-row { margin: 1.45vh 0; }
+.page .beat-dots { padding-block: 1.5vh; }
 @media screen and (max-width: 1100px) {
   .left-section { padding-right: 20px; }
   .right-section { padding-left: 18px; }
@@ -1827,9 +1851,9 @@ export default tvRemote;
 @media screen and (max-height: 650px), screen and (max-width: 1020px) {
   .left-section { padding-right: 12px; }
   .right-section { padding-left: 8px; }
-  .page:not(.is-digital) .sidebar-panel { padding-block: 1.35vh; }
+  .page .sidebar-panel { padding-block: 1.35vh; }
   .current-date-cn { font-size: 1.62vh; }
-  .section-label, .page-info, .acc-status, .metro-status, .beat-caption {
+  .section-label, .page-info, .position-label, .acc-status, .metro-status, .beat-caption {
     font-size: 1.85vh;
     line-height: 1.3;
     letter-spacing: 0;
@@ -1877,7 +1901,7 @@ export default tvRemote;
   .calendar-day { font-size: clamp(10px, 2.8vw, 14px); }
   .calendar-days { grid-column: 2; grid-row: 1 / 3; margin: 0; }
   .weather-city { margin-left: 0; }
-  .day-art { width: min(7vh, 16vw); height: min(7vh, 16vw); }
+  .day-art { width: min(4.67vh, 10.67vw); height: min(4.67vh, 10.67vw); }
   .edition-block { grid-column: 1; grid-row: 2 / 4; }
   .edition-tabs { margin-bottom: 8px; }
   .edition-tab { font-size: clamp(12px, 2vw, 17px); min-height: 30px; }
@@ -1896,9 +1920,9 @@ export default tvRemote;
   .page .metro-block .sig-value { font-size: 16px; }
   .page .metro-block .beat-dots { padding: 8px 0; }
   .page .beat-dots .beat-dot { flex-basis: 14px; width: 14px; height: 14px; }
-  .transport { grid-column: 1 / -1; display: flex; align-items: center; gap: 6vw; margin-top: 6px; }
-  .play-follow { justify-content: center; width: 32%; padding: 11px 0; font-size: 16px; }
-  .transport-options { margin: 0; flex: 1; font-size: 14px; }
+  .transport { grid-column: 1 / -1; margin-top: 6px; }
+  .play-follow { justify-content: center; width: 32%; padding: 11px 0; }
+  .play-follow text { font-size: 16px; }
   .right-section .help { grid-column: 1 / -1; padding-top: 0; }
 }
 /* #endif */

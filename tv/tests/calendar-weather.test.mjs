@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { getCalendarExtra } from '../src/utils/calendarCn.js';
-import { createWeatherLoader, parseWeather, weatherArt, weatherDate, weatherDisplay } from '../src/utils/weather.js';
+import { createWeatherLoader, matchWeatherStation, parseWeather, placeKey, weatherArt, weatherDate, weatherDisplay } from '../src/utils/weather.js';
 
 const today = new Date(2026, 11, 31, 18, 30);
 const tomorrow = new Date(2027, 0, 1, 0, 1);
@@ -31,6 +31,22 @@ test('calendar art only appears on the actual holiday or solar term', () => {
   assert.equal(both.holidayText, '父亲节 · 夏至');
   assert.equal(both.illustration, '/static/holidays/father.png');
   assert.equal(getCalendarExtra(new Date(2026, 11, 22, 0)).illustration, '/static/seasons/22.png');
+});
+
+test('map a public-IP city onto the matching NMC station', () => {
+  assert.equal(placeKey('陕西省'), '陕西');
+  assert.equal(placeKey('西安市'), '西安');
+  const station = matchWeatherStation(
+    [{ code: 'ABJ', name: '北京市' }, { code: 'ASN', name: '陕西省' }],
+    [{ code: 'RfjCI', city: '西安' }, { code: 'FXoMd', city: '咸阳' }],
+    { province: '陕西', city: '西安' },
+  );
+  assert.equal(station.code, 'RfjCI');
+  assert.equal(matchWeatherStation(
+    [{ code: 'ABJ', name: '北京市' }],
+    [{ code: 'Wqsps', city: '北京' }],
+    { province: '北京市', city: '北京' },
+  ).code, 'Wqsps');
 });
 
 test('combine current temperature with the matching forecast when observations are missing', () => {

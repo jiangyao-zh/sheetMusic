@@ -2,8 +2,8 @@
     "name" : "练习谱",
     "appid" : "__UNI__C9AA01F",
     "description" : "Android TV Sheet Music Viewer",
-    "versionName" : "1.0.0",
-    "versionCode" : "100",
+    "versionName" : "1.0.2",
+    "versionCode" : "102",
     "transformPx" : false,
     "app-plus" : {
         "usingComponents" : true,

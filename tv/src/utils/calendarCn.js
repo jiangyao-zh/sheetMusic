@@ -35,7 +35,6 @@ const CN_DAY = [
   '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
   '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十'
 ];
-const DIGITS = '一二三四五六七八九';
 const WEEKDAYS = '日一二三四五六';
 const SOLAR_TERMS = [
   '立春', '雨水', '惊蛰', '春分', '清明', '谷雨',
@@ -44,16 +43,9 @@ const SOLAR_TERMS = [
   '立冬', '小雪', '大雪', '冬至', '小寒', '大寒'
 ];
 
-function chineseNumber(value) {
-  const tens = Math.floor(value / 10);
-  const units = value % 10;
-  const prefix = tens > 1 ? DIGITS[tens - 1] + '十' : tens === 1 ? '十' : '';
-  return prefix + (units ? DIGITS[units - 1] : '');
-}
-
 export function formatChineseDate(input) {
   const date = new Date(input);
-  return `${chineseNumber(date.getMonth() + 1)}月${chineseNumber(date.getDate())}日 星期${WEEKDAYS[date.getDay()]}`;
+  return `${date.getMonth() + 1}月${date.getDate()}日 星期${WEEKDAYS[date.getDay()]}`;
 }
 
 const HOLIDAY_ART = {

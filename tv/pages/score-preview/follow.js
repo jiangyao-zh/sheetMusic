@@ -68,12 +68,6 @@ export default {
       if (!this.trackDuration || this.audioStatus === 'idle') return '';
       return ` · ${clock(this.trackSeconds)} / ${clock(this.trackDuration)}`;
     },
-    screenLabel() {
-      if (!this.entry || !this.digitalScore) return '';
-      const lines = this.digitalScore.pages[this.entry.page].cuts.length - 1;
-      const screen = screenAt(this.entry.line, lines);
-      return lines <= 5 ? '' : ` · ${screen + 1}/${Math.ceil(lines / 5)} 屏`;
-    },
     positionLabel() {
       if (!this.entry) return '正在排版…';
       if (this.waitProgress) return this.waitProgress;
@@ -223,9 +217,9 @@ export default {
       this.countInBeat = 0;
     },
     restartFollow() {
+      if (!this.entry) return;
       this.stopFollow();
       this.selectEvent(0);
-      this.toggleFollow();
     },
     stopFollow() {
       this.pauseFollow();

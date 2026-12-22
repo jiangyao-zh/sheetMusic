@@ -1,7 +1,8 @@
-// Central Meteorological Observatory (NMC). Resolve the station on the TV so
-// the location reflects its public IP, even when the manager is hosted elsewhere.
+// Central Meteorological Observatory (NMC). NMC /rest/position often falls back
+// to Beijing, so the TV resolves its public-IP city first and then maps that
+// city onto an NMC station. The manager host is not used for location.
 const BASE = 'https://www.nmc.cn/rest/';
-const CACHE_KEY = 'tv_weather_v1';
+const CACHE_KEY = 'tv_weather_v2';
 const conditions = {
   0: '晴', 1: '多云', 2: '阴', 3: '阵雨', 4: '雷阵雨', 5: '雷阵雨伴有冰雹',
   6: '雨夹雪', 7: '小雨', 8: '中雨', 9: '大雨', 10: '暴雨', 11: '大暴雨',
@@ -97,14 +98,72 @@ export function parseWeather(data, input) {
   return { date, city: real?.station?.city || data.predict.station?.city || '', today, forecasts };
 }
 
-function get(path) {
+function request(url) {
   return new Promise((resolve, reject) => {
     uni.request({
-      url: BASE + path, method: 'GET', timeout: 6000, header: { Accept: 'application/json' },
+      url, method: 'GET', timeout: 6000, header: { Accept: 'application/json' },
       success: res => res.statusCode === 200 ? resolve(res.data) : reject(new Error('天气服务暂不可用')),
       fail: reject,
     });
   });
+}
+
+function get(path) {
+  return request(BASE + path);
+}
+
+export function placeKey(name) {
+  return String(name || '').trim()
+    .replace(/(维吾尔|壮族|回族)?自治区$/, '')
+    .replace(/特别行政区$/, '')
+    .replace(/[省市]$/, '');
+}
+
+function samePlace(left, right) {
+  const a = placeKey(left);
+  const b = placeKey(right);
+  return Boolean(a && b && (a === b || a.startsWith(b) || b.startsWith(a)));
+}
+
+export function matchWeatherStation(provinces, cities, place) {
+  const province = (provinces || []).find(item => samePlace(item?.name, place?.province));
+  if (!province) return null;
+  const cityName = place?.city || place?.province;
+  const city = (cities || []).find(item => samePlace(item?.city, cityName))
+    || (cities || []).find(item => samePlace(item?.city, place?.province));
+  return city?.code ? { ...city, province: province.name } : null;
+}
+
+async function lookupPlace() {
+  const sources = [
+    async () => {
+      const payload = await request('https://api.live.bilibili.com/client/v1/Ip/getInfoNew');
+      const data = payload?.data;
+      if (data?.province) return { province: data.province, city: data.city || data.province };
+    },
+    async () => {
+      const payload = await request('https://myip.ipip.net/json');
+      const location = payload?.data?.location;
+      if (location?.[1]) return { province: location[1], city: location[2] || location[1] };
+    },
+  ];
+  for (const source of sources) {
+    try {
+      const place = await source();
+      if (place?.province) return place;
+    } catch (error) { /* Try the next public-IP directory. */ }
+  }
+  throw new Error('未能识别城市');
+}
+
+async function resolveStation(place) {
+  const provinces = await get('province/all');
+  const province = (Array.isArray(provinces) ? provinces : []).find(item => samePlace(item?.name, place.province));
+  if (!province?.code) throw new Error('未能识别城市');
+  const cities = await get('province/' + encodeURIComponent(province.code));
+  const station = matchWeatherStation(provinces, cities, place);
+  if (!station) throw new Error('未能识别城市');
+  return station;
 }
 
 export function weatherDisplay(weather, input, offset) {
@@ -119,11 +178,10 @@ export function weatherDisplay(weather, input, offset) {
 }
 
 async function requestWeather(input) {
-  const location = await get('position');
-  if (!location?.code) throw new Error('未能识别城市');
-  const response = await get('weather?stationid=' + encodeURIComponent(location.code));
+  const station = await resolveStation(await lookupPlace());
+  const response = await get('weather?stationid=' + encodeURIComponent(station.code));
   const result = parseWeather(response.data, input);
-  if (!result.city) result.city = location.city || '';
+  if (!result.city) result.city = station.city || '';
   return result;
 }
 
